@@ -1,4 +1,29 @@
-# Tauri migration experiment
-Separate local branch from v1.0.0. The native Windows WebView2 host reuses the animated pet and React panel. The experimental full mode includes native RPC, event synchronization, task/approval cards, hotkeys, tray and local Whisper/TTS. It has an isolated profile. No actual T3 pairing or mutation has been exercised; MCP fallback, quota and imported avatars are not yet available. Do not treat this as the stable release.
+# T3 Companion — Tauri 1.1 alpha (Windows x64)
 
-Build: npm ci (set ELECTRON_SKIP_BINARY_DOWNLOAD=1), npm run build, node scripts/prepare-tauri-probe.cjs, then cargo build --release in src-tauri on Windows MSVC (or cargo xwin build --release --target x86_64-pc-windows-msvc under Linux). Copy the verified voice-runtime beside the executable. Synthetic sample: --probe-transcribe <wav> <result.txt>. Hidden fixture: --headless-fixture <report.json>. Full experimental mode: --full (only launch intentionally, with a separate profile). See docs/tauri-migration.md for verification and remaining limitations.
+Экспериментальная облегчённая сборка. Стабильная Electron-версия 1.0.0, её настройки и ярлык не изменяются. Используется системный WebView2 вместо встроенного Chromium, нативный Rust-хост и тот же React-интерфейс.
+
+## Запуск
+
+1. Распакуйте весь архив, оставьте папку `voice-runtime` рядом с `T3 Companion Tauri.exe`.
+2. Выйдите из старой версии через трей, если хотите использовать прежнюю горячую клавишу и не видеть два аватара. Либо измените хоткей в настройках alpha.
+3. Запустите EXE. Левый клик — быстрый ввод, правый — панель, микрофон включает голосовой режим. В настройках по умолчанию RPC. Сопряжение — через ссылку штатного T3 Code, которую пользователь вводит сам. MCP — отдельный резервный режим с OAuth или ручным Bearer.
+4. Это отдельный профиль. Токены старой версии не копируются; новые хранятся зашифрованными средствами Windows. Пользователь выбирает модель, проект, глубину, аватар и разрешения так же, как раньше.
+
+## Проверка и ограничения alpha
+
+Собраны RPC/MCP, интерфейс, статусные карточки, одноразовые разрешения для RPC, вложения, квоты и библиотека PNG-аватаров, локальное распознавание Whisper и озвучивание Windows. Функции проверены в автоматических тестах и скрытом WebView2. Реальный вход в T3 Code, живой микрофон, OAuth, файловый диалог и визуальное поведение всех окон требуют ручной проверки на пользовательской сессии. В финальной проверке alpha не отправлялись реальные промпты, не выдавались разрешения и не запускались видимые окна. Системное уведомление при аппруве, сохранение положения аватара между запусками и полный набор реакций на курсор пока не перенесены. Не заменяйте рабочий 1.0.0 до этой проверки.
+
+## Сборка
+
+```powershell
+$env:ELECTRON_SKIP_BINARY_DOWNLOAD = '1'
+npm ci
+npm test
+node scripts/prepare-tauri-probe.cjs
+cd src-tauri
+cargo build --release
+```
+
+В Windows требуется MSVC/SDK и системный WebView2. Альтернативный кросс-билд: `cargo xwin build --release --target x86_64-pc-windows-msvc` в WSL/Linux. Из корня проекта соберите portable через `scripts/package-tauri-probe.ps1 -Executable <exe> -VoiceRuntime <voice-runtime>`. Не добавляйте локальные профили, токены и runtime в git. Синтетическая проверка голоса: `--probe-transcribe <wav> <result.txt>`; скрытая проверка интерфейса и MCP-фикстур: `--headless-fixture <report.json>`. Не используйте эти режимы для реального аккаунта.
+
+Автозапуск доступен в настройках alpha, включается только пользователем.

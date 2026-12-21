@@ -4,12 +4,13 @@ use serde_json::Value;
 use tauri::{Manager,AppHandle,Emitter,WebviewWindow,State,PhysicalPosition,LogicalSize,WebviewUrl,WebviewWindowBuilder};
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct PanelPrefs{mode:String,pinned:bool,quick_height:f64,full_height:f64,visible:bool,shortcut_ready:bool}
-impl Default for PanelPrefs{fn default()->Self{Self{mode:"full".into(),pinned:false,quick_height:90.0,full_height:116.0,visible:false,shortcut_ready:false}}}
+pub struct PanelPrefs{mode:String,pinned:bool,quick_height:f64,full_height:f64,visible:bool,shortcut_ready:bool,near:bool}
+impl Default for PanelPrefs{fn default()->Self{Self{mode:"full".into(),pinned:false,quick_height:90.0,full_height:116.0,visible:false,shortcut_ready:false,near:true}}}
 #[derive(Default)]
-pub struct Platform(pub Mutex<PanelPrefs>,Mutex<Option<String>>);
+pub struct Platform(pub Mutex<PanelPrefs>,Mutex<Option<String>>,std::sync::atomic::AtomicBool,Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>);
 fn core(w:&WebviewWindow)->Result<(),String>{if w.label()=="core"{Ok(())}else{Err("Недоступно этому окну".into())}}
 fn settings_path(app:&AppHandle)->Result<std::path::PathBuf,String>{Ok(app.path().app_config_dir().map_err(|_|"Нет папки настроек")?.join("companion-ui.json"))}
+pub fn selected_avatar(app:&AppHandle)->Option<String>{read_settings(&settings_path(app).ok()?)["avatar"].as_str().map(str::to_owned)}
 fn read_settings(path:&Path)->Value{let Ok(bytes)=std::fs::read(path)else{return Value::Null};if bytes.len()>128*1024{return Value::Null}serde_json::from_slice(&bytes).unwrap_or(Value::Null)}
 fn write_settings(path:&Path,data:&Value)->Result<(),String>{
  use std::io::Write;
@@ -50,9 +51,9 @@ fn place(app:&AppHandle,panel:&WebviewWindow,mode:&str,height:f64,near:bool)->Re
  panel.set_position(PhysicalPosition::new(x.clamp(work.position.x,max_x),y.clamp(work.position.y,max_y))).map_err(|e|e.to_string())
 }
 pub fn show_mode(app:&AppHandle,mode:&str,near:bool)->Result<(),String>{
- if !matches!(mode,"quick"|"full"){return Err("Invalid panel mode".into())}
+ if !matches!(mode,"quick"|"full"){return Err("Invalid panel mode".into())}crate::quota::dismiss(app);
  let panel=app.get_webview_window("core").ok_or("No core")?;
- let h={let state=app.state::<Platform>();let mut p=state.0.lock().map_err(|_|"Ошибка состояния")?;p.mode=mode.into();p.visible=true;if mode=="quick"{p.quick_height}else{p.full_height}};
+ let h={let state=app.state::<Platform>();let mut p=state.0.lock().map_err(|_|"Ошибка состояния")?;p.mode=mode.into();p.visible=true;p.near=near;if mode=="quick"{p.quick_height}else{p.full_height}};
  place(app,&panel,mode,h,near)?;
  let _=app.emit_to("core","companion-mode",mode);let _=app.emit_to("core","companion-visible",true);
  panel.show().map_err(|e|e.to_string())?;panel.set_focus().map_err(|e|e.to_string())?;
@@ -61,8 +62,8 @@ pub fn show_mode(app:&AppHandle,mode:&str,near:bool)->Result<(),String>{
 #[tauri::command]
 pub fn platform_resize(window:WebviewWindow,app:AppHandle,state:State<'_,Platform>,height:f64,mode:String)->Result<(),String>{
  core(&window)?;if !height.is_finite()||!matches!(mode.as_str(),"quick"|"full"){return Err("Invalid panel size".into())}
- let h=height.clamp(64.0,720.0);let is_visible={let mut p=state.0.lock().map_err(|_|"Ошибка состояния")?;if mode=="quick"{p.quick_height=h}else{p.full_height=h};p.visible&&p.mode==mode};
- if is_visible{place(&app,&window,&mode,h,true)?;}Ok(())
+ let h=height.clamp(64.0,720.0);let (is_visible,near)={let mut p=state.0.lock().map_err(|_|"Ошибка состояния")?;if mode=="quick"{p.quick_height=h}else{p.full_height=h};(p.visible&&p.mode==mode,p.near)};
+ if is_visible{place(&app,&window,&mode,h,near)?;}Ok(())
 }
 #[tauri::command]
 pub fn platform_hide(window:WebviewWindow,app:AppHandle,state:State<'_,Platform>,expected:Option<String>)->Result<(),String>{
@@ -74,8 +75,8 @@ pub fn platform_pin(window:WebviewWindow,state:State<'_,Platform>)->Result<Panel
 }
 #[tauri::command]
 pub fn platform_avatar(window:WebviewWindow,app:AppHandle,id:String,label:String,rows:u8)->Result<(),String>{
- core(&window)?;if !matches!(id.as_str(),"paperclip"|"skull"|"corgi"|"spark")||rows!=11||label.len()>256{return Err("Неизвестный аватар".into())}
- app.emit_to("pet","companion-avatar",serde_json::json!({"id":id,"label":label,"rows":rows})).map_err(|e|e.to_string())
+ core(&window)?;let data=crate::avatar_native::data(&app,&id)?;if data["rows"].as_u64()!=Some(rows as u64)||label.len()>256{return Err("Неизвестный аватар".into())}
+ app.emit_to("pet","companion-avatar",data).map_err(|e|e.to_string())
 }
 #[tauri::command]
 pub fn platform_pose(window:WebviewWindow,app:AppHandle,pose:String,generation:u64)->Result<(),String>{
@@ -92,9 +93,11 @@ pub fn platform_open_thread(window:WebviewWindow,link:String)->Result<(),String>
 }
 #[tauri::command]
 pub fn platform_copy(window:WebviewWindow,text:String)->Result<(),String>{core(&window)?;if text.len()>2*1024*1024{return Err("Текст слишком большой".into())}arboard::Clipboard::new().and_then(|mut c|c.set_text(text)).map_err(|_|"Не удалось скопировать".into())}
+#[tauri::command]
+pub fn platform_modal(window:WebviewWindow,state:State<'_,Platform>,active:bool)->Result<(),String>{core(&window)?;state.2.store(active,std::sync::atomic::Ordering::SeqCst);Ok(())}
 pub fn build_core(app:&mut tauri::App,fixture:bool)->Result<(),Box<dyn std::error::Error>>{
  let core_window=WebviewWindowBuilder::new(app,"core",WebviewUrl::App(if fixture{"tauri-fixture.html"}else{"tauri.html"}.into())).title("T3 Companion Tauri Experimental").inner_size(680.0,116.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).on_navigation(|u|(u.scheme()=="http"&&u.host_str()==Some("tauri.localhost")&&u.port().is_none())||(u.scheme()=="tauri"&&u.host_str()==Some("localhost"))).build()?;
- let h=app.handle().clone();core_window.on_window_event(move|event|{if let tauri::WindowEvent::Focused(false)=event{let visible={let state=h.state::<Platform>();let x=state.0.lock();x.as_ref().is_ok_and(|p|p.visible&&(p.mode=="quick"||!p.pinned))};if visible&&!h.state::<crate::Voice>().active(){let _=hide(&h);}}});
+ let h=app.handle().clone();core_window.on_window_event(move|event|{if let tauri::WindowEvent::Focused(false)=event{let visible={let state=h.state::<Platform>();let x=state.0.lock();x.as_ref().is_ok_and(|p|p.visible&&(p.mode=="quick"||!p.pinned))};if visible&&!h.state::<Platform>().2.load(std::sync::atomic::Ordering::SeqCst)&&!h.state::<crate::Voice>().active(){let _=hide(&h);}}});
  Ok(())
 }
 
@@ -124,7 +127,7 @@ pub fn platform_autostart(window:WebviewWindow,app:AppHandle,enabled:Option<bool
 }
 pub fn build_tray(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>>{
  use tauri::menu::{Menu,MenuItem,PredefinedMenuItem};use tauri::tray::{TrayIconBuilder,TrayIconEvent,MouseButton,MouseButtonState};
- let status=MenuItem::with_id(app,"status","T3 Companion · эксперимент",false,None::<&str>)?;
+ let status=MenuItem::with_id(app,"status","Нет связи",false,None::<&str>)?;if let Ok(mut item)=app.state::<Platform>().3.lock(){*item=Some(status.clone());}
  let show=MenuItem::with_id(app,"show","Открыть / скрыть",true,None::<&str>)?;
  let pin=MenuItem::with_id(app,"pin","Закрепить / открепить",true,None::<&str>)?;
  let reconnect=MenuItem::with_id(app,"reconnect","Переподключиться к T3",true,None::<&str>)?;
@@ -140,9 +143,24 @@ pub fn build_tray(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>>{
   "show"=>{let _=toggle(app);},
   "pin"=>{let state=app.state::<Platform>();if let Ok(mut p)=state.0.lock(){p.pinned=!p.pinned;let _=app.emit_to("core","companion-platform",p.clone());};},
   "reconnect"=>{let _=app.emit_to("core","companion-reconnect",());},
-  "pet"=>{if let Some(w)=app.get_webview_window("pet"){if w.is_visible().unwrap_or(false){let _=w.hide();if let Some(t)=app.get_webview_window("task"){let _=t.hide();}}else{let _=w.show();}}},
+  "pet"=>{if let Some(w)=app.get_webview_window("pet"){if w.is_visible().unwrap_or(false){let _=w.hide();crate::quota::dismiss(app);if let Some(t)=app.get_webview_window("task"){let _=t.hide();}}else{let _=w.show();}}},
   "avatars"=>{let _=show_mode(app,"full",false);let _=app.emit_to("core","companion-avatar-open",());},
   "settings"=>{let _=show_mode(app,"full",false);let _=app.emit_to("core","companion-settings",());},
   "quit"=>{app.state::<crate::Voice>().cancel();app.exit(0);},_=>{}
  }).on_tray_icon_event(|tray,event|{if let TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}=event{let _=toggle(tray.app_handle());}}).build(app)?;Ok(())
+}
+
+#[tauri::command]
+pub fn platform_status(window:WebviewWindow,app:AppHandle,state:State<'_,Platform>,connection:String)->Result<(),String>{
+ core(&window)?;let label=match connection.as_str(){"offline"=>"Нет связи","auth"=>"Требуется вход в T3 Code","connected"=>"Подключено","working"=>"Агент работает","waiting"=>"Ждёт пользователя",_=>return Err("Invalid connection".into())};
+ if let Some(tray)=app.tray_by_id("companion-tray"){let _=tray.set_tooltip(Some(format!("T3 Companion · {label}")));}
+ if let Ok(item)=state.3.lock(){if let Some(item)=item.as_ref(){let _=item.set_text(label);}}Ok(())
+}
+pub fn guard_overlays(app:AppHandle){
+ #[cfg(windows)] tauri::async_runtime::spawn(async move{
+  use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW,SetWindowPos,GWL_EXSTYLE,WS_EX_TOPMOST,HWND_TOPMOST,SWP_NOACTIVATE,SWP_NOMOVE,SWP_NOSIZE,SWP_NOOWNERZORDER};
+  loop{tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+   for label in ["pet","task","limits"]{if let Some(w)=app.get_webview_window(label){if !w.is_visible().unwrap_or(false){continue;}if let Ok(hwnd)=w.hwnd(){let handle=hwnd.0 as windows_sys::Win32::Foundation::HWND;unsafe{if GetWindowLongPtrW(handle,GWL_EXSTYLE)&WS_EX_TOPMOST as isize==0{SetWindowPos(handle,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER);}}}}}
+  }
+ });
 }

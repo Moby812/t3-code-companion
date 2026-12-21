@@ -12,7 +12,7 @@ const SCOPE:&str="orchestration:read orchestration:operate";
 const MAX_FRAME:usize=32*1024*1024;
 const MAX_IMAGE:usize=10*1024*1024;
 fn now_ms()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
-fn endpoint(raw:&str)->Result<Url,String>{
+pub(crate) fn endpoint(raw:&str)->Result<Url,String>{
  let u=Url::parse(raw.trim()).map_err(|_|"Некорректный адрес T3")?;
  if !matches!(u.host_str(),Some("localhost"|"127.0.0.1"|"[::1]"))||!matches!(u.scheme(),"http"|"https")||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some()||u.path()!="/mcp"{return Err("Допускается только локальный адрес T3 Code /mcp".into());}Ok(u)
 }
@@ -32,7 +32,7 @@ struct Credential{url:String,token:String,expires_at:u64}
 impl Credential{fn valid(&self)->bool{self.expires_at>now_ms()&&!self.token.is_empty()&&endpoint(&self.url).is_ok()}}
 
 #[cfg(windows)]
-fn crypt(input:&[u8],encrypt:bool)->Result<Vec<u8>,String>{
+pub(crate) fn crypt(input:&[u8],encrypt:bool)->Result<Vec<u8>,String>{
  use windows_sys::Win32::{Security::Cryptography::{CryptProtectData,CryptUnprotectData,CRYPT_INTEGER_BLOB,CRYPTPROTECT_UI_FORBIDDEN},Foundation::LocalFree};
  let mut in_blob=CRYPT_INTEGER_BLOB{cbData:input.len().try_into().map_err(|_|"Данные слишком велики")?,pbData:input.as_ptr() as *mut u8};
  let mut output=CRYPT_INTEGER_BLOB{cbData:0,pbData:std::ptr::null_mut()};
@@ -43,7 +43,7 @@ fn crypt(input:&[u8],encrypt:bool)->Result<Vec<u8>,String>{
  unsafe{LocalFree(output.pbData as *mut _);};Ok(result)
 }
 #[cfg(not(windows))]
-fn crypt(_: &[u8],_: bool)->Result<Vec<u8>,String>{Err("Защищённое хранилище не реализовано для этой ОС".into())}
+pub(crate) fn crypt(_: &[u8],_: bool)->Result<Vec<u8>,String>{Err("Защищённое хранилище не реализовано для этой ОС".into())}
 fn store_credential(path:&Path,credential:&Credential)->Result<(),String>{
  use std::io::Write;
  let parent=path.parent().ok_or("Нет папки настроек")?;std::fs::create_dir_all(parent).map_err(|_|"Не удалось создать настройки")?;
@@ -114,7 +114,7 @@ fn allowed_frame(raw:&str)->bool{
   },_=>false
  }
 }
-fn valid_upload(base:&Url,raw:&str,mime:&str,bytes:&[u8])->Result<Url,String>{
+pub(crate) fn valid_upload(base:&Url,raw:&str,mime:&str,bytes:&[u8])->Result<Url,String>{
  if raw.len()>4096||bytes.is_empty()||bytes.len()>MAX_IMAGE{return Err("Некорректный размер вложения".into());}
  let valid=match mime{"image/png"=>bytes.len()>=24&&bytes.starts_with(b"\x89PNG\r\n\x1a\n")&&&bytes[12..16]==b"IHDR","image/jpeg"=>bytes.starts_with(&[255,216,255])&&bytes.len()>=4,"image/gif"=>bytes.len()>=13&&(bytes.starts_with(b"GIF87a")||bytes.starts_with(b"GIF89a")),"image/webp"=>bytes.len()>=16&&bytes.starts_with(b"RIFF")&&&bytes[8..12]==b"WEBP",_=>false};if !valid{return Err("Несовместимое вложение".into())}
  let u=path_at(base,raw)?;
