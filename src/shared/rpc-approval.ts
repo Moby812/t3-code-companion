@@ -16,7 +16,8 @@ export function rpcApprovals(projection:Json):ApprovalCandidate[]{
   const matches=items.filter(row=>row.sourceThreadId===threadId&&row.visibility!=="inherited"&&obj(row.item).type==="approval_request"&&obj(row.item).requestId===requestId);
   if(matches.length!==1)return [];
   const item=obj(matches[0].item);
-  if(item.threadId!==threadId||item.requestKind!==kind||!["pending","running"].includes(s(item.status))||item.fullAccessOverride||item.pushHooks)return [];
+  // T3 0.1.17 emits approval_request item.status="waiting" while its live runtime request is pending.
+  if(item.threadId!==threadId||item.requestKind!==kind||!["pending","running","waiting"].includes(s(item.status))||item.fullAccessOverride||item.pushHooks)return [];
   // Native T3's default options include one-time accept and decline. For custom
   // options do not invent alternatives or approve project/session-wide access.
   const options:Json[]=item.options===undefined?[{decision:"accept"},{decision:"decline"}]:rows(item.options);

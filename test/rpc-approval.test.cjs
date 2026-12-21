@@ -31,3 +31,11 @@ test("approval follows exact displayed revision, rejects stale, repeated and bro
  const q=fixture();q.runtimeRequests[0].id=q.visibleTurnItems[0].item.requestId="req-2";
  const newView=a.observe(rpcApprovals(q)[0]);assert.ok(newView);assert.equal(a.claim(v.revision,"decline"),null);a.clear();assert.equal(a.claim(newView.revision,"decline"),null);
 });
+
+test("T3 0.1.17 waiting item with a live pending runtime request gets one-time buttons",()=>{
+ const p=fixture(),item=p.visibleTurnItems[0].item;item.status="waiting";delete item.reason;
+ const [candidate]=rpcApprovals(p);assert.ok(candidate);assert.match(candidate.detail,/Get-Content fixture.txt/);
+ const {normalizeRpcThread}=require("../dist-electron/shared/rpc-projection");const mapped=normalizeRpcThread({...p,runs:[{id:"r",status:"running",ordinal:1}]}, "");assert.equal(mapped.thread.status,"waiting");assert.equal(mapped.approvals[0].requestId,"req-1");
+ const follow=new ApprovalFollow(),view=follow.observe(candidate);assert.ok(view);assert.ok(follow.claim(view.revision,"decline"));
+ item.status="completed";assert.deepEqual(rpcApprovals(p),[]);item.status="waiting";p.runtimeRequests[0].status="resolved";assert.deepEqual(rpcApprovals(p),[]);
+});
