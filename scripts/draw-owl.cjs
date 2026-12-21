@@ -31,7 +31,7 @@ function eye(x,y,dx,dy,blink,expression){
  return r;
 }
 function owl(o={}){
- const {dx=0,dy=0,blink=1,tilt=0,lift=0,squash=1,wl=0,wr=0,leftStep=0,rightStep=0,expression="happy",beak=0,prop="",phase=0,confetti=0}=o;
+ const {dx=0,dy=0,blink=1,tilt=0,lift=0,squash=1,wl=0,wr=0,leftStep=0,rightStep=0,expression="happy",beak=0,prop="",phase=0,confetti=0,lower=0,aim=0}=o;
  const legs=foot(70,174+leftStep,Math.round(-leftStep*2))+foot(122,174+rightStep,Math.round(rightStep*2));
  const body=shape("M96 35 C77 35 64 21 49 25 Q32 27 31 49 L31 66 C22 90 21 119 35 141 C47 163 68 174 96 174 C124 174 145 163 157 141 C171 119 170 90 161 66 L161 49 Q160 27 143 25 C128 21 115 35 96 35Z",C.body)
  +shape("M36 116 Q46 156 96 164 Q146 156 156 116 Q154 149 130 163 Q96 180 62 163 Q38 149 36 116Z","#70bf00")
@@ -53,8 +53,28 @@ function owl(o={}){
  if(prop==="laptop"){
   accessory=group("translate(0 -2)",rect(48,117,96,47,7,"#304750")+rect(53,122,86,36,4,"#526d7c")+rect(43,161,106,7,3,"#a3bcc9")+rect(56,127,80,3,1.5,"#6e8995")+
   stroke("M78 142 L71 148 L78 154 M114 142 L121 148 L114 154 M101 141 L91 154","#c8f6df",3.3)+ell(54,158+2*Math.sin(phase*6.28),11,7,C.wing)+ell(138,158-2*Math.sin(phase*6.28),11,7,C.wing));
- }else if(prop==="headphones"){
-  accessory=stroke("M36 77 C30 28 59 14 96 14 C133 14 162 28 156 77","#374e58",11)+stroke("M40 52 Q54 19 96 19 Q138 19 152 52","#91aebc",4)+rect(29,63,18,40,9,"#344b58")+rect(145,63,18,40,9,"#344b58")+rect(31,70,10,25,5,"#a2b9c9")+rect(151,70,10,25,5,"#a2b9c9");
+ }else if(prop==="sunglasses"){
+  // Thick, softly curved lenses; lower them with the same foreground wing that grips the rim.
+  const lenses=shape("M34 65 Q54 55 74 64 Q86 69 96 76 Q106 69 118 64 Q140 55 158 65 Q163 69 162 78 Q159 104 141 109 Q122 116 111 101 Q102 88 96 88 Q90 88 81 101 Q70 116 51 109 Q33 104 30 78 Q29 69 34 65Z","#25232d")
+   +shape("M35 67 Q57 57 77 67 Q87 72 92 77 Q74 74 58 76 Q42 78 35 67Z","#403b4b")
+   +shape("M100 77 Q120 59 151 66 Q148 76 129 78 Q112 76 100 77Z","#403b4b")
+   +stroke("M35 65 Q55 57 76 65 M116 66 Q138 57 155 65","#6c6171",2.5);
+  const y=65+lower;
+  const hand=shape(`M149 ${y} Q156 ${y-6} 164 ${y+2} Q176 ${y+9} 179 ${y+26} Q183 116 173 134 Q167 145 159 149 Q144 143 137 126 Q132 113 138 ${y+26} Q141 ${y+12} 149 ${y}Z`,C.wing)
+   +stroke(`M149 ${y+1} Q157 ${y-4} 166 ${y+6} Q173 ${y+13} 175 ${y+20}`,"#a3e634",3.1)
+   +shape("M157 143 Q170 128 173 114 Q174 132 159 149Z",C.dark);
+  accessory=group(`translate(0 ${lower})`,lenses)+bill+hand;
+ }else if(prop==="cartoon-pistol"){
+  // Purely graphic, exaggerated comic prop aimed toward the viewer. No discharge or mechanics.
+  const held=shape("M45 99 Q55 92 65 100 Q77 110 76 129 Q73 143 62 146 Q48 141 44 131 Q39 117 45 99Z",C.wing)
+   +shape("M47 125 Q55 136 66 137 Q63 143 61 145 Q50 140 47 125Z",C.dark)
+   +shape("M42 96 Q52 91 61 97 L61 119 Q59 126 52 126 L43 121Z","#373640")
+   +shape("M24 82 Q27 77 35 77 L53 79 Q61 81 63 88 L63 103 Q61 109 52 111 L30 109 Q20 106 18 98 L18 90Z","#45434f")
+   +shape("M31 80 L51 81 Q58 82 59 86 L37 88Z","#656470")
+   +ell(28,94,15,17,"#74737e")+ell(27,94,11.3,12.5,"#30303b")+ell(27,94,7.3,8.2,"#191922")
+   +stroke("M19 88 Q21 82 27 81","#a2a1ad",2.4)
+   +shape("M42 114 Q47 107 53 111 Q59 115 56 122 Q51 129 44 125 Q39 121 42 114Z",C.light);
+  accessory=group(`translate(${f(-3*aim)} ${f(24*(1-aim))}) rotate(${f(-13*(1-aim))} 49 123)`,held);
  }else if(prop==="book"){
   accessory=shape("M45 114 Q70 107 96 121 Q122 107 147 114 L147 161 Q120 154 96 170 Q72 154 45 161Z","#40649b")+
   shape("M51 111 Q73 105 94 118 L94 162 Q72 150 51 156Z","#fefdf5")+
@@ -73,8 +93,8 @@ function pose(r,c){
  if(r===1||r===2){const dir=r===1?1:-1;return owl({dx:dir*6,dy:-1,tilt:dir*(7+3*s),lift:-4-4*Math.abs(s),leftStep:Math.round(7*s),rightStep:Math.round(-7*s),wl:dir>0?22+10*z:12-10*z,wr:dir<0?22+10*z:12-10*z,squash:1-.025*z,beak:.18});}
  if(r===3)return owl({dx:[0,-1,-2,-2,-1,0,1,0][c],dy:-1,wl:[0,28,54,73,55,72,29,0][c],wr:4*s,tilt:[0,-2,-4,-1,2,-1,-2,0][c],beak:[0,.2,.6,.8,.6,.8,.2,0][c],blink:[1,1,1,1,.62,1,1,1][c]});
  if(r===4)return owl({lift:[0,3,-8,-18,-22,-17,-7,0][c],squash:[1,.92,.99,1.03,1.03,1.01,.95,1][c],wl:[0,25,58,66,74,60,30,0][c],wr:[0,25,58,66,74,60,30,0][c],beak:[0,.1,.4,.7,.8,.5,.3,0][c],dy:-3,confetti:[0,0,.4,.8,1,.7,.3,0][c]});
- if(r===5)return owl({expression:"angry",dx:1.5*s,dy:2,tilt:1.6*s,squash:.95+.022*z,blink:[1,1,1,.82,.7,.85,1,1][c],wl:18+4*s,wr:18-4*s,beak:[0,.12,.3,.52,.62,.35,.15,0][c],phase:t});
- if(r===6)return owl({prop:"headphones",expression:"impatient",dx:2+2*s,dy:1,tilt:1.7*s,blink:[1,1,1,1,.55,.13,.8,1][c],squash:1-.02*z,rightStep:Math.round(-3*Math.abs(s))});
+ if(r===5)return owl({prop:"cartoon-pistol",aim:[0,.25,.68,1,1,.86,.46,.12][c],expression:"angry",dx:[-1,-1,0,0,0,0,-1,-1][c],dy:1,tilt:[0,-2,-4,-4,-3,-2,-1,0][c],squash:.97+.012*z,blink:[1,1,1,1,1,1,.8,1][c],wl:9,wr:8,beak:[0,.05,.1,.14,.12,.08,.04,0][c],phase:t});
+ if(r===6)return owl({prop:"sunglasses",expression:"impatient",dx:[-1,0,1,1,1,0,-1,-1][c],dy:[1,1,0,-2,-2,-2,0,1][c],tilt:[0,0,-1,-1,-1,0,1,0][c],blink:[1,1,1,1,1,1,.68,1][c],lower:[0,3,10,19,25,22,12,3][c],squash:1-.012*z,rightStep:Math.round(-2*Math.abs(s))});
  if(r===7)return owl({prop:"laptop",expression:"focused",dx:2*s,dy:6,tilt:1.8*s,squash:1-.015*z,phase:t,blink:[1,1,1,1,1,.5,.12,.75][c]});
  if(r===8)return owl({prop:"book",dx:5*s,dy:5,tilt:1.5*s,squash:1-.012*z,blink:[1,1,1,1,.6,.12,.7,1][c]});
  const dir=(r-9)*8+c,rad=dir*Math.PI/8;
