@@ -1,0 +1,4 @@
+# Tauri migration experiment
+Separate local branch from v1.0.0. Phase 1 verifies Windows WebView2 transparent animated pet, native topmost, click/drag, and local Whisper input via an isolated Rust command bridge. It does NOT connect to T3 or share the stable profile; RPC/MCP, tray, shortcuts, task and approval UI operations, quota and local TTS remain to be migrated. This probe cannot submit prompts or approvals. No source or binary is published as the production release.
+
+Build: npm ci (set ELECTRON_SKIP_BINARY_DOWNLOAD=1), npm run build, node scripts/prepare-tauri-probe.cjs, then cargo build --release in src-tauri on Windows MSVC (or cargo xwin build --release --target x86_64-pc-windows-msvc under Linux). Copy the existing verified voice-runtime folder beside the resulting executable. The probe uses the same voice capture code and sprite atlas as v1.0.0. For a synthetic sample use --probe-transcribe <wav> <result.txt>.
