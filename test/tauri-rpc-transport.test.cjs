@@ -37,16 +37,17 @@ test("Tauri RPC waiting approval maps to the accurate live card and rechecks bef
  const request={id:"waiting-fixture",nodeId:"n",providerTurnId:"pt",nativeRequestRef:"fixture",kind:"command",status:"pending",responseCapability:{type:"live",providerSessionId:"fixture"},createdAt:"2026-01-01"};
  const item={id:"test-item",threadId:thread.id,runId:"r",nodeId:"n",providerTurnId:"pt",status:"waiting",title:"Confirm command",type:"approval_request",requestId:request.id,requestKind:"command",prompt:"Get-Content fixture.txt",updatedAt:"2026-01-01"};
  const projection={thread,runs:[{id:"r",ordinal:1,status:"running"}],runtimeRequests:[request],visibleTurnItems:[{sourceThreadId:thread.id,visibility:"local",item}]};
- let cb;const writes=[];const port={listen:async(n,f)=>{cb=f;return()=>{};},invoke:async(n,args)=>{
+ let cb,confirm=false;const writes=[];const port={listen:async(n,f)=>{cb=f;return()=>{};},invoke:async(n,args)=>{
   if(n==="rpc_authorized")return true;if(n==="rpc_socket_open")return 11;if(n==="rpc_shell")return {threads:[],projects:[]};if(n==="rpc_socket_close")return;
   if(n!=="rpc_socket_send")throw Error("unexpected "+n);const m=JSON.parse(args.frame);if(m._tag!=="Request")return;
-  let value={};if(m.tag==="server.getConfig")value={environment:{environmentId:"env1",orchestrationProtocolVersion:2},providers:[]};else if(m.tag==="orchestration.getThreadProjection")value=projection;else if(m.tag==="orchestration.dispatchCommand"){writes.push(m.payload);request.status="resolved";}else if(m.tag!=="server.probe")throw Error("unexpected "+m.tag);
+  let value={};if(m.tag==="server.getConfig")value={environment:{environmentId:"env1",orchestrationProtocolVersion:2},providers:[]};else if(m.tag==="orchestration.getThreadProjection")value=projection;else if(m.tag==="orchestration.dispatchCommand"){writes.push(m.payload);if(confirm){request.status="resolved";request.decision=m.payload.decision;}}else if(m.tag!=="server.probe")throw Error("unexpected "+m.tag);
   queueMicrotask(()=>cb({payload:{id:11,kind:"message",data:JSON.stringify({_tag:"Exit",requestId:m.id,exit:{_tag:"Success",value}})}}));
  }};
  const tr=new TauriRpcTransport(port),core=new RpcCore(tr);
  try{const data=await core.threadRead(thread.id);assert.equal(data.thread.status,"waiting");const candidate=data.approvals[0];assert.ok(candidate);assert.match(candidate.detail,/Get-Content fixture.txt/);
   await assert.rejects(core.respondApproval(candidate,"acceptAlways",()=>true));await assert.rejects(core.respondApproval(candidate,"accept",()=>false));assert.equal(writes.length,0);
-  await core.respondApproval(candidate,"decline",()=>true);assert.equal(writes.length,1);assert.equal(writes[0].decision,"decline");assert.equal(writes[0].type,"runtime-request.respond");assert.equal(writes[0].requestId,request.id);
-  await assert.rejects(core.respondApproval(candidate,"accept",()=>true));assert.equal(writes.length,1);
+  await assert.rejects(core.respondApproval(candidate,"decline",()=>true),/не подтвердил/);assert.equal(writes.length,1);assert.equal((await core.threadRead(thread.id,true)).approvals.length,1);
+  confirm=true;await core.respondApproval(candidate,"decline",()=>true);assert.equal(writes.length,2);assert.equal(writes[1].decision,"decline");assert.equal(writes[1].type,"runtime-request.respond");assert.equal(writes[1].requestId,request.id);
+  await assert.rejects(core.respondApproval(candidate,"accept",()=>true));assert.equal(writes.length,2);
  }finally{await core.disconnect();await tr.dispose();}
 });

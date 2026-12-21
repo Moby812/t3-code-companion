@@ -20,7 +20,7 @@ test("socket subscribes, acks, ignores text-only updates, and falls back on disc
  class Fake extends EventTarget{readyState=1;messages=[];send(x){this.messages.push(JSON.parse(x))}close(){this.readyState=3;}}
  const socket=new Fake(),modes=[],changes=[];const stream=new ShellEvents(async()=>socket,()=>changes.push("change"),s=>modes.push(s));
  stream.start();await new Promise(r=>setImmediate(r));socket.dispatchEvent(new Event("open"));
- assert.equal(socket.messages[0].tag,"orchestration.subscribeShell");
+ assert.equal(socket.messages[0].tag,"orchestration.subscribeShell");assert.equal(socket.messages.filter(m=>m._tag==="Request").length,1);
  const chunk=(v)=>socket.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({_tag:"Chunk",requestId:"1",values:[v]})}));
  chunk(snapshot([item("a","idle",null)]));assert.equal(modes.at(-1),"connecting");assert.equal(changes.length,0);assert.equal(socket.messages.at(-1)._tag,"Ack");
  chunk({kind:"synchronized"});assert.equal(modes.at(-1),"live");assert.equal(changes.length,1);
@@ -28,3 +28,5 @@ test("socket subscribes, acks, ignores text-only updates, and falls back on disc
  chunk({kind:"thread.updated",location:"active",thread:{...item("a","running","r1"),title:"same"}});assert.equal(changes.length,2);
  socket.dispatchEvent(new Event("close"));assert.equal(modes.at(-1),"fallback");stream.stop();
 });
+
+test("already-open native socket subscribes immediately without synthetic open events",async()=>{class Fake extends EventTarget{readyState=1;messages=[];send(x){this.messages.push(JSON.parse(x))}close(){this.readyState=3;}}const socket=new Fake(),modes=[];const stream=new ShellEvents(async()=>socket,()=>{},m=>modes.push(m));try{stream.start();await new Promise(r=>setImmediate(r));assert.equal(socket.messages.length,1);assert.equal(socket.messages[0].tag,"orchestration.subscribeShell");for(const v of [snapshot([]),{kind:"synchronized"}])socket.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({_tag:"Chunk",requestId:"1",values:[v]})}));assert.equal(modes.at(-1),"live");}finally{stream.stop();}});

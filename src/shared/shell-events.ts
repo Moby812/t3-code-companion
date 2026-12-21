@@ -57,11 +57,12 @@ export class ShellEvents{
   try{ws=await this.open();if(g!==this.generation){ws.close();return;}this.socket=ws;}catch{fail();return;}
   const send=(m:Json)=>{if(ws!.readyState===WebSocket.OPEN)ws!.send(JSON.stringify(m));};
   this.watchdog=setTimeout(fail,15000);unref(this.watchdog);
-  ws.addEventListener("open",()=>{
-   if(g!==this.generation)return;
+  const onOpen=()=>{
+   if(dead||opened||g!==this.generation)return;opened=true;
    send({_tag:"Request",id:"1",tag:"orchestration.subscribeShell",payload:{requestCompletionMarker:true,omitIdleSubagents:true,omitOlderSettled:true},headers:[]});
-   this.pulse=setInterval(()=>{if(Date.now()-last>90000){fail();return;}send({_tag:"Ping"});},25000);unref(this.pulse);
-  });
+   this.pulse=setInterval(()=>{if(Date.now()-last>90000){fail();return;}try{send({_tag:"Ping"});}catch{fail();}},25000);unref(this.pulse);
+  };
+  ws.addEventListener("open",onOpen);
   ws.addEventListener("message",e=>{
    if(dead||g!==this.generation)return;
    try{
@@ -83,5 +84,8 @@ export class ShellEvents{
    }catch{fail();}
   });
   ws.addEventListener("close",fail);ws.addEventListener("error",fail);
+  // Native Tauri sockets are already open when returned.
+  if(ws.readyState===WebSocket.OPEN)onOpen();
+  else if(ws.readyState===WebSocket.CLOSED||ws.readyState===WebSocket.CLOSING)fail();
  }
 }

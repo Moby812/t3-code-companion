@@ -8,6 +8,7 @@ export class RpcWire {
  private ws?:WebSocket;private starting?:Promise<void>;private generation=0;private next=1;
  private pending=new Map<string,Pending>();private streams=new Map<string,{onValue:(x:unknown)=>void;onEnd:()=>void}>();private heartbeat?:ReturnType<typeof setInterval>;
  constructor(private readonly open:()=>Promise<WebSocket>){}
+ isOpen(){return this.ws?.readyState===WebSocket.OPEN;}
  async connect(){
   if(this.ws?.readyState===WebSocket.OPEN)return;
   if(this.starting)return this.starting;
@@ -24,7 +25,7 @@ export class RpcWire {
    });
    if(g!==this.generation)throw Error("RPC отменён.");
    let last=Date.now();ws.addEventListener("message",()=>{last=Date.now();});
-   this.heartbeat=setInterval(()=>{if(Date.now()-last>90000)this.close();else this.write({_tag:"Ping"});},25000);unref(this.heartbeat);
+   this.heartbeat=setInterval(()=>{if(Date.now()-last>90000)this.close();else try{this.write({_tag:"Ping"});}catch{this.close();}},25000);unref(this.heartbeat);
   };
   const task=run();this.starting=task;try{await task;}finally{if(this.starting===task)this.starting=undefined;}
  }

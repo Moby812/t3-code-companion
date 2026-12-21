@@ -40,7 +40,7 @@ pub fn overlay_action(window:WebviewWindow,app:AppHandle,state:State<'_,Overlay>
  if window.label()!="task"||!window.is_visible().unwrap_or(false){return Err("Карточка недоступна".into())}
  let s=state.0.lock().map_err(|_|"Overlay lock")?;
  let valid=match action.as_str(){
-  "open"=>s.task.as_ref().and_then(|v|v["openRevision"].as_u64())==Some(revision),
+  "open"=>s.task.as_ref().and_then(|v|v["openRevision"].as_u64())==Some(revision)||s.approval.as_ref().and_then(|v|v["openRevision"].as_u64())==Some(revision),
   "offer"=>s.offer.as_ref().and_then(|v|v["revision"].as_u64())==Some(revision)&&accept.is_some()&&s.approval.is_none(),
   "approval"=>s.approval.as_ref().and_then(|v|v["revision"].as_u64())==Some(revision)&&s.approval.as_ref().is_some_and(|v|v["busy"]==false)&&matches!(decision.as_deref(),Some("accept"|"decline")),
   _=>false

@@ -24,7 +24,7 @@ export class RpcCore<I extends RpcUploadImage=RpcUploadImage> {
  openShellSocket(){return this.transport.openSocket();}
  async connect(){
   if(!await this.transport.authorized())throw this.transport.authError();
-  if(this.ready)return;
+  if(this.ready&&this.wire.isOpen())return;
   if(this.booting)return this.booting;
   const work=(async()=>{await this.wire.request("server.probe",{});await this.config();await this.shellSnapshot();this.ready=true;})();this.booting=work;
   try{await work;}finally{if(this.booting===work)this.booting=undefined;}
@@ -56,7 +56,7 @@ export class RpcCore<I extends RpcUploadImage=RpcUploadImage> {
   if(ob(data.thread).id!==id||!Array.isArray(data.runs)||!Array.isArray(data.visibleTurnItems))throw Error("Несовместимая проекция T3 RPC.");
   this.projectionCache={id,at:Date.now(),data};if(this.watchedId===id&&!this.streamProjection)this.streamProjection=data;return data;
  }
- async threadRead(id:string){return normalizeRpcThread(this.watchedId===id&&this.streamProjection?this.streamProjection:await this.projection(id,true),this.link(id));}
+ async threadRead(id:string,fresh=false){return normalizeRpcThread(!fresh&&this.watchedId===id&&this.streamProjection?this.streamProjection:await this.projection(id,true),this.link(id));}
  async threadActivity(id:string){return normalizeRpcThread(this.watchedId===id&&this.streamProjection?this.streamProjection:await this.projection(id),this.link(id));}
  async modelList(){await this.connect();return this.config();}
  async threadModel(id:string){return {modelSelection:ob((await this.projection(id)).thread).modelSelection};}
@@ -69,6 +69,9 @@ export class RpcCore<I extends RpcUploadImage=RpcUploadImage> {
   // User chose one specific displayed, live approval. Never send session/project-wide decisions.
   await this.rpc("orchestration.dispatchCommand",{type:"runtime-request.respond",commandId:this.transport.newId(),threadId:candidate.threadId,requestId:candidate.requestId,decision,createdBy:"user",creationSource:"web"});
   this.projectionCache=undefined;this.streamProjection=undefined;
+  const after=await this.projection(candidate.threadId,true);
+  const resolved=arr(after.runtimeRequests).find(r=>r.id===candidate.requestId);
+  if(resolved?.status!=="resolved"||resolved.decision!==decision)throw Error("T3 не подтвердил ответ. Проверь запрос в T3.");
  }
  async watchThread(id:string,changed:()=>void,ended:()=>void){
   await this.connect();this.watchedId=id;this.streamProjection=undefined;
