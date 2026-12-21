@@ -40,7 +40,7 @@ test('native adapter uses only native endpoints, launches supervised and keeps r
    const args=m.payload;let result;
    if(m.tag==='server.probe')result={};
    if(m.tag==='server.getConfig')result={environment:{environmentId:'env',orchestrationProtocolVersion:2},providers:[provider]};
-   if(m.tag==='orchestration.getThreadProjection')result=projection;
+   if(m.tag==='orchestration.getThreadProjection')result=args.fields?{...projection,visibleTurnItems:[]}:projection;
    if(m.tag==='attachments.createUploadUrl')result={attachmentId:'image1',relativeUrl:'/api/attachments/upload/a.b',expiresAt:Date.now()+60000};
    if(m.tag==='orchestration.launchThread')result={threadId:args.threadId,projection:{...projection,thread:{...thread,id:args.threadId}}};
    if(m.tag==='orchestration.dispatchCommand'){result={sequence:3};if(args.type==='runtime-request.respond'){const r=projection.runtimeRequests.find(x=>x.id===args.requestId);r.status='resolved';r.decision=args.decision;}}

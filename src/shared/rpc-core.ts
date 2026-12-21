@@ -52,7 +52,10 @@ export class RpcCore<I extends RpcUploadImage=RpcUploadImage> {
   const r=await this.rpc("orchestration.searchThreads",{query:query.trim().slice(0,200),limit:30});const rows=arr(r.threads),byId=new Map(rows.map(t=>[t.id,t]));return {matches:arr(r.matches).map(m=>{const t=byId.get(m.threadId);return t?this.row(t):{threadId:m.threadId,projectId:m.projectId,title:s(m.snippet)||"Тред",link:this.link(m.threadId)};})};
  }
  private async projection(id:string, fresh=false){await this.connect();if(!fresh&&this.projectionCache?.id===id&&Date.now()-this.projectionCache.at<1000)return this.projectionCache.data;
-  const data=await this.rpc("orchestration.getThreadProjection",{threadId:id,fields:["runs","messages","runtimeRequests","turnItems"],omitCheckpointFiles:true});
+  // T3 0.1.17 intentionally empties visibleTurnItems whenever fields is supplied,
+  // even when that list includes turnItems. Request its bounded full snapshot;
+  // the exact visible item is needed for approval validation and task details.
+  const data=await this.rpc("orchestration.getThreadProjection",{threadId:id,omitCheckpointFiles:true,acceptPrunedOffWindowMessages:true});
   if(ob(data.thread).id!==id||!Array.isArray(data.runs)||!Array.isArray(data.visibleTurnItems))throw Error("Несовместимая проекция T3 RPC.");
   this.projectionCache={id,at:Date.now(),data};if(this.watchedId===id&&!this.streamProjection)this.streamProjection=data;return data;
  }
@@ -65,7 +68,9 @@ export class RpcCore<I extends RpcUploadImage=RpcUploadImage> {
   if(decision!=="accept"&&decision!=="decline")throw Error("Недопустимый ответ.");
   const p=await this.projection(candidate.threadId,true);
   const actual=rpcApprovals(p).find(a=>a.requestId===candidate.requestId);
-  if(!actual||actual.fingerprint!==candidate.fingerprint||!stillCurrent())throw Error("Запрос изменился или уже обработан. Открой его в T3.");
+  if(!actual)throw Error("T3 не вернул ожидающий запрос. Проверь его в T3.");
+  if(actual.fingerprint!==candidate.fingerprint)throw Error("Данные запроса изменились. Проверь его в T3.");
+  if(!stillCurrent())throw Error("Карточка изменилась во время проверки. Повтори вручную.");
   // User chose one specific displayed, live approval. Never send session/project-wide decisions.
   await this.rpc("orchestration.dispatchCommand",{type:"runtime-request.respond",commandId:this.transport.newId(),threadId:candidate.threadId,requestId:candidate.requestId,decision,createdBy:"user",creationSource:"web"});
   this.projectionCache=undefined;this.streamProjection=undefined;
