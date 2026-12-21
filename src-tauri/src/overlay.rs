@@ -14,8 +14,8 @@ fn render(app:&AppHandle,s:&OverlaySnapshot)->Result<(),String>{
  let pet=app.get_webview_window("pet").ok_or("No pet")?;
  if !pet.is_visible().unwrap_or(false){let _=w.hide();return Ok(())}
  let m=pet.current_monitor().map_err(|e|e.to_string())?.ok_or("No monitor")?;let work=m.work_area();let scale=m.scale_factor();
- let width=if s.approval.is_some(){350.0}else if s.offer.is_some(){280.0}else{250.0};
- let height=if s.approval.is_some(){182.0}else if s.offer.is_some(){114.0}else{48.0};
+ let width=(if s.approval.is_some(){350.0_f64}else if s.offer.is_some(){280.0}else{250.0}).min(work.size.width as f64/scale);
+ let height=(if s.approval.is_some(){216.0_f64}else if s.offer.is_some(){114.0}else{48.0}).min(work.size.height as f64/scale);
  let wi=(width*scale).round() as i32;let he=(height*scale).round() as i32;let pos=pet.outer_position().map_err(|e|e.to_string())?;let size=pet.outer_size().map_err(|e|e.to_string())?;
  let max_x=work.position.x+(work.size.width as i32-wi).max(0);let max_y=work.position.y+(work.size.height as i32-he).max(0);
  let gap=(7.0*scale).round() as i32;let y=if pos.y-he-gap>=work.position.y{pos.y-he-gap}else{pos.y+size.height as i32+gap};

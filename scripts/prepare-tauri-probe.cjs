@@ -10,6 +10,8 @@ fs.writeFileSync(path.join(out,'pet.html'),pet);
 fs.writeFileSync(path.join(out,'pet-fixture.html'),pet.replace('</body>','<script src="./pet-layout-fixture.js"></script></body>'));
 fs.copyFileSync(path.join(root,'tauri-probe','pet-layout-fixture.js'),path.join(out,'pet-layout-fixture.js'));
 fs.writeFileSync(path.join(out,'task.html'),pet);
+fs.writeFileSync(path.join(out,'approval-fixture.html'),pet.replace('<script src="./bridge.js"></script>','<script src="./approval-layout-fixture.js"></script>'));
+fs.copyFileSync(path.join(root,'tauri-probe','approval-layout-fixture.js'),path.join(out,'approval-layout-fixture.js'));
 fs.writeFileSync(path.join(out,'limits.html'),pet);
 fs.copyFileSync(path.join(root,'dist','tauri.html'),path.join(out,'tauri.html'));
 fs.copyFileSync(path.join(root,'dist','tauri-fixture.html'),path.join(out,'tauri-fixture.html'));
