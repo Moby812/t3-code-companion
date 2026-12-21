@@ -1,3 +1,6 @@
+import {RpcWire} from "../shared/rpc-wire";
+import {normalizeRpcModels,normalizeRpcThread,applyRpcThreadEvent} from "../shared/rpc-projection";
+export {RpcWire,normalizeRpcModels,normalizeRpcThread,applyRpcThreadEvent};
 import {randomUUID} from "node:crypto";
 import {T3Adapter,McpNeedsAuth,type Json} from "./t3-mcp-adapter";
 import {imageFingerprint,localUploadUrl,type UploadImage,type AttachmentRef} from "./image-uploads";
@@ -18,102 +21,6 @@ export async function nativeSocket(server:URL,token:string|undefined){
  const ticket=ob(await r.json()).ticket;if(typeof ticket!=="string"||!ticket||ticket.length>4096)throw Error("Некорректный билет RPC.");
  const u=new URL("/ws",server);u.protocol=server.protocol==="https:"?"wss:":"ws:";u.searchParams.set("orchestrationProtocol","2");u.searchParams.set("wsTicket",ticket);
  return new WebSocket(u);
-}
-type Pending={resolve:(x:unknown)=>void;reject:(x:Error)=>void;timer:ReturnType<typeof setTimeout>};
-export class RpcWire {
- private ws?:WebSocket;private starting?:Promise<void>;private generation=0;private next=1;
- private pending=new Map<string,Pending>();private streams=new Map<string,{onValue:(x:unknown)=>void;onEnd:()=>void}>();private heartbeat?:ReturnType<typeof setInterval>;
- constructor(private readonly open:()=>Promise<WebSocket>){}
- async connect(){
-  if(this.ws?.readyState===WebSocket.OPEN)return;
-  if(this.starting)return this.starting;
-  const g=++this.generation;
-  const run=async()=>{const ws=await this.open();if(g!==this.generation){ws.close();throw Error("RPC отменён.");}this.ws=ws;
-   await new Promise<void>((resolve,reject)=>{
-    const timer=setTimeout(()=>{ws.close();reject(Error("Нет ответа RPC."));},12000);timer.unref();
-    const done=()=>{clearTimeout(timer);resolve();};
-    ws.addEventListener("open",done,{once:true});ws.addEventListener("error",()=>{clearTimeout(timer);reject(Error("Нет связи RPC."));},{once:true});
-    ws.addEventListener("close",()=>{clearTimeout(timer);reject(Error("Связь RPC закрыта."));},{once:true});
-    ws.addEventListener("message",e=>{if(g===this.generation)this.receive(e.data);});
-    ws.addEventListener("close",()=>{if(g===this.generation)this.close();});
-    if(ws.readyState===WebSocket.OPEN)done();
-   });
-   if(g!==this.generation)throw Error("RPC отменён.");
-   let last=Date.now();ws.addEventListener("message",()=>{last=Date.now();});
-   this.heartbeat=setInterval(()=>{if(Date.now()-last>90000)this.close();else this.write({_tag:"Ping"});},25000);this.heartbeat.unref();
-  };
-  const task=run();this.starting=task;try{await task;}finally{if(this.starting===task)this.starting=undefined;}
- }
- private write(m:Json){if(this.ws?.readyState!==WebSocket.OPEN)throw Error("RPC отключён.");this.ws.send(JSON.stringify(m));}
- private receive(data:unknown){
-  try{
-   if(typeof data!=="string"||data.length>32*1024*1024)throw Error("Invalid RPC frame");
-   const value=JSON.parse(data);
-   for(const raw of Array.isArray(value)?value:[value]){
-    const m=ob(raw),id=String(m.requestId??"");
-    if(m._tag==="Ping"){this.write({_tag:"Pong"});continue;}
-    if(m._tag==="Defect")throw Error("T3 RPC defect");
-    if(m._tag==="Chunk"){
-     const sub=this.streams.get(id);if(sub&&Array.isArray(m.values)){for(const v of m.values)sub.onValue(v);this.write({_tag:"Ack",requestId:m.requestId});}continue;
-    }
-    if(m._tag!=="Exit")continue;
-    const sub=this.streams.get(id);if(sub){this.streams.delete(id);sub.onEnd();continue;}
-    const p=this.pending.get(id);if(!p)continue;
-    this.pending.delete(id);clearTimeout(p.timer);
-    const exit=ob(m.exit);if(exit._tag==="Success")p.resolve(exit.value);else p.reject(Error("T3 отклонил запрос RPC."));
-   }
-  }catch{this.close();}
- }
- async request(tag:string,payload:Json):Promise<unknown>{
-  await this.connect();const id=String(this.next++);
-  return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(id);reject(Error("Истекло время RPC. Проверь результат в T3 перед повтором."));},20000);timer.unref();
-   this.pending.set(id,{resolve,reject,timer});try{this.write({_tag:"Request",id,tag,payload,headers:[]});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
-  });
- }
- async subscribe(tag:string,payload:Json,onValue:(v:unknown)=>void,onEnd:()=>void){
-  await this.connect();const id=String(this.next++);this.streams.set(id,{onValue,onEnd});
-  try{this.write({_tag:"Request",id,tag,payload,headers:[]});}catch(e){this.streams.delete(id);throw e;}
-  return ()=>{if(this.streams.delete(id)){try{this.write({_tag:"Interrupt",requestId:id,interruptors:[]});}catch{}}};
- }
- close(){
-  this.generation++;this.starting=undefined;if(this.heartbeat)clearInterval(this.heartbeat);this.heartbeat=undefined;
-  const ws=this.ws;this.ws=undefined;try{ws?.close();}catch{}
-  for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error("RPC отключён. Проверь результат перед повтором."));}this.pending.clear();
-  const subs=[...this.streams.values()];this.streams.clear();for(const sub of subs)sub.onEnd();
- }
-}
-export function normalizeRpcModels(config:Json):Json {
- const providers=arr(config.providers).map(p=>({providerInstanceId:p.instanceId,displayName:p.displayName,driverKind:p.driver,
-  constraints:p.enabled===true&&p.installed===true&&p.status!=="disabled"&&p.status!=="error"&&p.availability!=="unavailable"&&ob(p.auth).status!=="unauthenticated"&&p.supportsTextGeneration!==false?[]:["Provider unavailable"],
-  models:arr(p.models).filter(m=>m.supportsTextGeneration!==false).map(m=>{
-   const capabilities=ob(m.capabilities),profile=ob(config.modelCapabilityProfiles)[s(capabilities.optionProfileId)];
-   const options=arr(capabilities.optionDescriptors??profile).map(d=>({id:d.id,values:d.type==="boolean"?[true,false]:arr(d.options).map(o=>o.id),default:d.currentValue??arr(d.options).find(o=>o.isDefault)?.id}));
-   return {id:m.slug,label:m.name,options};
-  })
- }));return {providers};
-}
-export function normalizeRpcThread(projection:Json,link:string):Json {
- const t=ob(projection.thread),runs=arr(projection.runs).sort((a,b)=>Number(b.ordinal)-Number(a.ordinal));
- const latest=runs[0],live=runs.find(r=>active.has(s(r.status)));
- const pending=arr(projection.runtimeRequests).filter(r=>r.status==="pending");
- const id=s(t.id);
- const items=arr(projection.visibleTurnItems).map(row=>{const i=ob(row.item);return {itemId:i.id,runId:i.runId,sourceThreadId:row.sourceThreadId,visibility:row.visibility,position:row.position,type:i.type,status:i.status,title:i.title,text:i.text??i.markdown,updatedAt:i.updatedAt,commandInput:i.input,fileOperation:i.operation};});
- return {approvals:rpcApprovals(projection),thread:{threadId:id,title:t.title,projectId:t.projectId,modelSelection:t.modelSelection,link,status:pending.length?"waiting":live?.status??latest?.status??"idle",activeRunId:live?.id,latestRunId:latest?.id,pendingRequestCount:pending.length,pendingQuestionRequestIds:pending.map(r=>r.id)},recentRuns:runs.slice(0,8).map(r=>({runId:r.id,status:r.status,startedAt:r.startedAt,completedAt:r.completedAt})),items:items.slice(-40)};
-}
-// Apply full native updates received by the subscription. No repeated RPC reads for normal streaming.
-export function applyRpcThreadEvent(p:Json,event:Json,id:string){
- const type=s(event.type),payload=ob(event.payload);
- const upsert=(key:string)=>{if(!payload.id)return false;const rows=arr(p[key]),i=rows.findIndex(x=>x.id===payload.id);if(i<0)rows.push(payload);else rows[i]=payload;p[key]=rows;return true;};
- if(type==="run.created"||type==="run.updated")return upsert("runs");
- if(type==="runtime-request.updated")return upsert("runtimeRequests");
- if(type==="turn-item.updated"&&payload.threadId===id&&payload.id){
-  const rows=arr(p.visibleTurnItems),i=rows.findIndex(x=>ob(x.item).id===payload.id);
-  if(i>=0)rows[i]={...rows[i],item:payload};
-  else rows.push({position:Math.max(0,...rows.map(x=>Number(x.position)||0))+1,visibility:"local",sourceThreadId:id,sourceItemId:payload.id,item:payload});
-  p.visibleTurnItems=rows.slice(-250);return true;
- }
- if(type.startsWith("thread.")&&payload.id===id){p.thread=payload;return true;}
- return false;
 }
 // Native adapter deliberately exposes the same view model as MCP. No MCP calls on this path.
 export class T3RpcAdapter extends T3Adapter {

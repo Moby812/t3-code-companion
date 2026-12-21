@@ -22,7 +22,8 @@ test("socket subscribes, acks, ignores text-only updates, and falls back on disc
  stream.start();await new Promise(r=>setImmediate(r));socket.dispatchEvent(new Event("open"));
  assert.equal(socket.messages[0].tag,"orchestration.subscribeShell");
  const chunk=(v)=>socket.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({_tag:"Chunk",requestId:"1",values:[v]})}));
- chunk(snapshot([item("a","idle",null)]));assert.equal(modes.at(-1),"live");assert.equal(changes.length,1);assert.equal(socket.messages.at(-1)._tag,"Ack");
+ chunk(snapshot([item("a","idle",null)]));assert.equal(modes.at(-1),"connecting");assert.equal(changes.length,0);assert.equal(socket.messages.at(-1)._tag,"Ack");
+ chunk({kind:"synchronized"});assert.equal(modes.at(-1),"live");assert.equal(changes.length,1);
  chunk({kind:"thread.updated",location:"active",thread:item("a","running","r1")});assert.equal(changes.length,2);
  chunk({kind:"thread.updated",location:"active",thread:{...item("a","running","r1"),title:"same"}});assert.equal(changes.length,2);
  socket.dispatchEvent(new Event("close"));assert.equal(modes.at(-1),"fallback");stream.stop();
