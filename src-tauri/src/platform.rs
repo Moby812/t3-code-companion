@@ -57,7 +57,7 @@ pub fn show_mode(app:&AppHandle,mode:&str,near:bool)->Result<(),String>{
  place(app,&panel,mode,h,near)?;
  let _=app.emit_to("core","companion-mode",mode);let _=app.emit_to("core","companion-visible",true);
  panel.show().map_err(|e|e.to_string())?;panel.set_focus().map_err(|e|e.to_string())?;
- let _=app.emit_to("core","companion-focus",());Ok(())
+ let _=app.emit_to("core","companion-focus",());crate::pet_motion::react(app,"hello",620);Ok(())
 }
 #[tauri::command]
 pub fn platform_resize(window:WebviewWindow,app:AppHandle,state:State<'_,Platform>,height:f64,mode:String)->Result<(),String>{
@@ -76,12 +76,11 @@ pub fn platform_pin(window:WebviewWindow,state:State<'_,Platform>)->Result<Panel
 #[tauri::command]
 pub fn platform_avatar(window:WebviewWindow,app:AppHandle,id:String,label:String,rows:u8)->Result<(),String>{
  core(&window)?;let data=crate::avatar_native::data(&app,&id)?;if data["rows"].as_u64()!=Some(rows as u64)||label.len()>256{return Err("Неизвестный аватар".into())}
- app.emit_to("pet","companion-avatar",data).map_err(|e|e.to_string())
+ app.emit_to("pet","companion-avatar",data).map_err(|e|e.to_string())?;crate::pet_motion::avatar(&app,&id);Ok(())
 }
 #[tauri::command]
-pub fn platform_pose(window:WebviewWindow,app:AppHandle,pose:String,generation:u64)->Result<(),String>{
- core(&window)?;if !matches!(pose.as_str(),"idle"|"waiting"|"working"|"review"|"hello"|"jump"|"error"){return Err("Invalid pose".into())}
- app.emit_to("pet","companion-pose",serde_json::json!({"pose":pose,"direction":null,"generation":generation})).map_err(|e|e.to_string())
+pub fn platform_pose(window:WebviewWindow,app:AppHandle,connection:String,reviewing:bool,reaction:Option<String>,generation:u64)->Result<(),String>{
+ core(&window)?;crate::pet_motion::context(&app,&connection,reviewing,reaction.as_deref(),generation)
 }
 #[tauri::command]
 pub fn platform_open_thread(window:WebviewWindow,link:String)->Result<(),String>{
@@ -143,7 +142,7 @@ pub fn build_tray(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>>{
   "show"=>{let _=toggle(app);},
   "pin"=>{let state=app.state::<Platform>();if let Ok(mut p)=state.0.lock(){p.pinned=!p.pinned;let _=app.emit_to("core","companion-platform",p.clone());};},
   "reconnect"=>{let _=app.emit_to("core","companion-reconnect",());},
-  "pet"=>{if let Some(w)=app.get_webview_window("pet"){if w.is_visible().unwrap_or(false){let _=w.hide();crate::quota::dismiss(app);if let Some(t)=app.get_webview_window("task"){let _=t.hide();}}else{let _=w.show();}}},
+  "pet"=>{if let Some(w)=app.get_webview_window("pet"){if w.is_visible().unwrap_or(false){let _=w.hide();crate::quota::dismiss(app);if let Some(t)=app.get_webview_window("task"){let _=t.hide();}}else{let _=w.show();crate::pet_motion::react(app,"hello",620);}}},
   "avatars"=>{let _=show_mode(app,"full",false);let _=app.emit_to("core","companion-avatar-open",());},
   "settings"=>{let _=show_mode(app,"full",false);let _=app.emit_to("core","companion-settings",());},
   "quit"=>{app.state::<crate::Voice>().cancel();app.exit(0);},_=>{}

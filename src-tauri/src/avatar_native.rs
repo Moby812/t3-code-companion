@@ -24,7 +24,7 @@ pub fn data(app:&AppHandle,id:&str)->Result<Value,String>{
 #[tauri::command]
 pub fn avatar_data(window:WebviewWindow,app:AppHandle,id:String)->Result<Value,String>{if window.label()!="core"{return Err("Invalid caller".into())}data(&app,&id)}
 #[tauri::command]
-pub fn avatar_current(window:WebviewWindow,app:AppHandle)->Result<Value,String>{if window.label()!="pet"{return Err("Invalid caller".into())}let id=crate::platform::selected_avatar(&app).unwrap_or_else(||"paperclip".into());data(&app,&id).or_else(|_|data(&app,"paperclip"))}
+pub fn avatar_current(window:WebviewWindow,app:AppHandle)->Result<Value,String>{if window.label()!="pet"{return Err("Invalid caller".into())}let id=crate::platform::selected_avatar(&app).unwrap_or_else(||"paperclip".into());let value=data(&app,&id).or_else(|_|data(&app,"paperclip"))?;if let Some(id)=value["id"].as_str(){crate::pet_motion::avatar(&app,id);}Ok(value)}
 #[tauri::command]
 pub fn avatar_list(window:WebviewWindow,app:AppHandle)->Result<Vec<Value>,String>{if window.label()!="core"{return Err("Invalid caller".into())}let dir=lib(&app)?;Ok(load(&dir).into_iter().map(|e|{let preview=read_bounded(&dir.join(format!("{}.preview.png",e.id)),256*1024).map(|p|as_data(&p));json!({"id":e.id,"label":e.label,"rows":e.rows,"builtin":false,"preview":preview})}).collect())}
 #[tauri::command]

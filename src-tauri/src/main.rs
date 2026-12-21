@@ -6,6 +6,7 @@ mod overlay;
 mod quota;
 mod avatar_native;
 mod native_mcp;
+mod pet_motion;
 use std::{path::PathBuf, process::{Child, Command, Stdio}, sync::{Mutex, atomic::{AtomicBool, AtomicU64, Ordering}}, time::{Duration, Instant}};
 use tauri::{Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, AppHandle, State};
 #[cfg(windows)] use std::os::windows::process::CommandExt;
@@ -69,7 +70,7 @@ fn epoch_ms()->u64{std::time::SystemTime::now().duration_since(std::time::UNIX_E
 #[tauri::command]
 fn voice_arm(window:WebviewWindow,voice:State<'_,Voice>)->Result<(),String>{
  if !matches!(window.label(),"panel"|"core")||!window.is_visible().unwrap_or(false)||!window.is_focused().unwrap_or(false)||runtime().is_err(){return Err("Микрофон доступен только в открытой голосовой панели".into());}
- voice.cancel();voice.in_call.store(true,Ordering::SeqCst);voice.armed_until.store(epoch_ms()+32000,Ordering::SeqCst);Ok(())
+ voice.cancel();voice.in_call.store(true,Ordering::SeqCst);voice.armed_until.store(epoch_ms()+32000,Ordering::SeqCst);pet_motion::react(window.app_handle(),"review",1800);Ok(())
 }
 #[tauri::command]
 fn voice_ready(window:WebviewWindow)->Result<bool,String>{if !matches!(window.label(),"panel"|"core"){return Err("Invalid caller".into())}Ok(runtime().is_ok())}
@@ -102,7 +103,7 @@ fn speak(voice:&Voice,text:&str,lang:&str)->Result<(),String>{
  let start=Instant::now();loop{if voice.generation.load(Ordering::SeqCst)!=rev{return Ok(())}if start.elapsed()>Duration::from_secs(120){return Err("Истекло время озвучки".into())}let status={let mut c=voice.child.lock().map_err(|_|"Voice lock")?;c.as_mut().ok_or("Нет процесса речи")?.try_wait().map_err(|_|"Ошибка озвучки")?};if let Some(st)=status{return if st.success(){Ok(())}else if st.code()==Some(7){Err("В Windows нет локального голоса выбранного языка".into())}else{Err("Ошибка озвучки Windows".into())}}std::thread::sleep(Duration::from_millis(50));}
 }
 #[tauri::command]
-async fn voice_say(window:WebviewWindow,app:AppHandle,text:String,language:String)->Result<(),String>{if !matches!(window.label(),"panel"|"core")||!window.is_visible().unwrap_or(false)||!app.state::<Voice>().in_call.load(Ordering::SeqCst){return Err("Звонок завершён".into())}tauri::async_runtime::spawn_blocking(move||speak(&app.state::<Voice>(),&text,&language)).await.map_err(|e|e.to_string())?}
+async fn voice_say(window:WebviewWindow,app:AppHandle,text:String,language:String)->Result<(),String>{if !matches!(window.label(),"panel"|"core")||!window.is_visible().unwrap_or(false)||!app.state::<Voice>().in_call.load(Ordering::SeqCst){return Err("Звонок завершён".into())}pet_motion::react(&app,"hello",650);tauri::async_runtime::spawn_blocking(move||speak(&app.state::<Voice>(),&text,&language)).await.map_err(|e|e.to_string())?}
 
 #[tauri::command]
 fn pet_drag(window:WebviewWindow, dx:f64,dy:f64)->Result<(),String>{
@@ -110,13 +111,13 @@ fn pet_drag(window:WebviewWindow, dx:f64,dy:f64)->Result<(),String>{
     let mut p=window.outer_position().map_err(|e|e.to_string())?;
     let scale=window.scale_factor().map_err(|e|e.to_string())?;
     p.x=p.x.saturating_add((dx*scale).round() as i32); p.y=p.y.saturating_add((dy*scale).round() as i32);
-    window.set_position(p).map_err(|e|e.to_string())
+    window.set_position(p).map_err(|e|e.to_string())?;pet_motion::drag(window.app_handle(),dx);Ok(())
 }
 #[tauri::command]
 fn open_panel(window:WebviewWindow,app:AppHandle,mode:Option<String>)->Result<(),String>{
     if window.label()!="pet"{return Err("Invalid caller".into());}
     if app.get_webview_window("core").is_some(){return platform::show_mode(&app,mode.as_deref().unwrap_or("quick"),true);}
-    let panel=app.get_webview_window("panel").ok_or("No panel")?;
+    pet_motion::react(&app,"hello",620);let panel=app.get_webview_window("panel").ok_or("No panel")?;
     let p=window.outer_position().map_err(|e|e.to_string())?;let scale=window.scale_factor().map_err(|e|e.to_string())?;
     let m=window.current_monitor().map_err(|e|e.to_string())?.ok_or("No monitor")?;
     let work=m.work_area();let size=panel.outer_size().map_err(|e|e.to_string())?;
@@ -148,12 +149,12 @@ fn main(){
       let (status,text)=match result{Ok(t)=>(0,t),Err(e)=>(1,e)};let _=std::fs::write(&args[3],text);std::process::exit(status);
     }
     let pet_fixture=args.iter().any(|a|a=="--headless-pet-fixture");let fixture=args.iter().position(|a|a=="--headless-fixture"||a=="--headless-pet-fixture").and_then(|i|args.get(i+1)).map(PathBuf::from);let is_fixture=fixture.is_some();
-    tauri::Builder::default().manage(FixtureReport(fixture,pet_fixture)).plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app,_,event|{if event.state()==tauri_plugin_global_shortcut::ShortcutState::Pressed{let _=platform::toggle(app);}}).build()).plugin(tauri_plugin_autostart::Builder::new().args(["--full"]).build()).manage(Voice::default()).manage(platform::Platform::default()).manage(overlay::Overlay::default()).manage(quota::Quota::default()).manage(native_rpc::NativeRpc::new().expect("RPC client")).manage(native_mcp::NativeMcp::new().expect("MCP client")).invoke_handler(tauri::generate_handler![pet_drag,open_panel,hide_panel,exit_probe,voice_ready,voice_arm,voice_transcribe,voice_cancel,voice_say,native_rpc::rpc_authorized,native_rpc::rpc_pair,native_rpc::rpc_shell,native_rpc::rpc_socket_open,native_rpc::rpc_socket_send,native_rpc::rpc_socket_close,native_rpc::rpc_upload,platform::platform_read,platform::platform_save,platform::platform_state,platform::platform_resize,platform::platform_hide,platform::platform_pin,platform::platform_avatar,platform::platform_pose,platform::platform_open_thread,platform::platform_copy,overlay::overlay_update,overlay::overlay_ready,overlay::overlay_action,platform::platform_hotkey,platform::platform_autostart,platform_fixture_report,quota::quota_cache,quota::quota_hover,quota::quota_ready,quota::quota_publish,avatar_native::avatar_data,avatar_native::avatar_current,avatar_native::avatar_list,avatar_native::avatar_import,platform::platform_modal,platform::platform_status,native_mcp::mcp_manual,native_mcp::mcp_http_start,native_mcp::mcp_http_read,native_mcp::mcp_http_close,native_mcp::mcp_upload,native_mcp::mcp_authorize])
+    tauri::Builder::default().manage(FixtureReport(fixture,pet_fixture)).plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app,_,event|{if event.state()==tauri_plugin_global_shortcut::ShortcutState::Pressed{let _=platform::toggle(app);}}).build()).plugin(tauri_plugin_autostart::Builder::new().args(["--full"]).build()).manage(Voice::default()).manage(pet_motion::PetMotion::default()).manage(platform::Platform::default()).manage(overlay::Overlay::default()).manage(quota::Quota::default()).manage(native_rpc::NativeRpc::new().expect("RPC client")).manage(native_mcp::NativeMcp::new().expect("MCP client")).invoke_handler(tauri::generate_handler![pet_motion::pet_ready,pet_drag,open_panel,hide_panel,exit_probe,voice_ready,voice_arm,voice_transcribe,voice_cancel,voice_say,native_rpc::rpc_authorized,native_rpc::rpc_pair,native_rpc::rpc_shell,native_rpc::rpc_socket_open,native_rpc::rpc_socket_send,native_rpc::rpc_socket_close,native_rpc::rpc_upload,platform::platform_read,platform::platform_save,platform::platform_state,platform::platform_resize,platform::platform_hide,platform::platform_pin,platform::platform_avatar,platform::platform_pose,platform::platform_open_thread,platform::platform_copy,overlay::overlay_update,overlay::overlay_ready,overlay::overlay_action,platform::platform_hotkey,platform::platform_autostart,platform_fixture_report,quota::quota_cache,quota::quota_hover,quota::quota_ready,quota::quota_publish,avatar_native::avatar_data,avatar_native::avatar_current,avatar_native::avatar_list,avatar_native::avatar_import,platform::platform_modal,platform::platform_status,native_mcp::mcp_manual,native_mcp::mcp_http_start,native_mcp::mcp_http_read,native_mcp::mcp_http_close,native_mcp::mcp_upload,native_mcp::mcp_authorize])
       .setup(move |app|{
         let pet=WebviewWindowBuilder::new(app,"pet",WebviewUrl::App(if pet_fixture{"pet-fixture.html"}else{"pet.html"}.into())).title("T3 Companion Tauri Probe Pet").inner_size(119.0,129.0).decorations(false).transparent(true).shadow(false).always_on_top(true).focusable(false).focused(false).skip_taskbar(true).resizable(false).visible(false).build()?;
         if is_fixture{if !pet_fixture{platform::build_core(app,true)?;}}else if !args.iter().any(|a|a=="--probe-ui"){platform::build_core(app,false)?;overlay::build(app)?;quota::build(app)?;platform::build_tray(app)?;}else{let _panel=WebviewWindowBuilder::new(app,"panel",WebviewUrl::App("voice.html".into())).title("T3 Companion Tauri - Voice Probe").inner_size(390.0,255.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).build()?;}
         if let Some(m)=pet.primary_monitor()?{let work=m.work_area();let s=pet.outer_size()?;pet.set_position(PhysicalPosition::new(work.position.x+work.size.width as i32-s.width as i32-20,work.position.y+work.size.height as i32-s.height as i32-40))?;}
-        if !is_fixture{pet.show()?;pet.set_always_on_top(true)?;platform::guard_overlays(app.handle().clone());}
+        if !is_fixture{pet.show()?;pet.set_always_on_top(true)?;platform::guard_overlays(app.handle().clone());pet_motion::start(app.handle().clone());}
         Ok(())
       }).run(tauri::generate_context!()).expect("Tauri probe failed");
 }
