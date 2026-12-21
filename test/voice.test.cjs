@@ -1,0 +1,4 @@
+const test=require("node:test");const assert=require("node:assert/strict");const {pcmWav,checkWav,readAloudText}=require("../dist-electron/shared/voice-audio.js");
+test("48 kHz renderer PCM produces bounded mono 16 kHz WAV",()=>{const a=new Float32Array(48000).fill(.25);const w=pcmWav(a,48000);assert.equal(w.length,32044);checkWav(w);assert.equal(new DataView(w.buffer).getInt16(44,true),8192);const bad=w.slice();bad[22]=2;assert.throws(()=>checkWav(bad));});
+test("unsafe lengths and formats are rejected",()=>{assert.throws(()=>checkWav(new Uint8Array(44)));assert.throws(()=>pcmWav(new Float32Array(48000*23),48000));assert.throws(()=>pcmWav(new Float32Array(10),0));});
+test("TTS does not read code blocks or URLs",()=>{assert.equal(readAloudText("# Готово\n\x60\x60\x60js\nalert(1)\n\x60\x60\x60\n[тест](https://example.org)"),"Готово Код в панели. тест");});

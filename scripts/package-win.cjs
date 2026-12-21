@@ -1,0 +1,20 @@
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto');
+if(process.platform!=='win32'||process.arch!=='x64')throw Error('Windows x64 only');
+const root=path.resolve(__dirname,'..'), npm=process.env.npm_execpath;
+if(!npm)throw Error('Use npm run package:win');
+function run(bin,args,cwd){const s=cp.spawnSync(bin,args,{cwd,stdio:'inherit',windowsHide:true});if(s.status!==0)throw s.error??Error(bin+' exited '+s.status);}
+run(process.execPath,[npm,'run','build'],root);
+const source=path.join(root,'node_modules','electron','dist'), release=path.join(root,'release');
+const tag=new Date().toISOString().replace(/[^0-9]/g,'').slice(0,14), folder='T3-Companion-win-x64-'+tag, output=path.join(release,folder);
+fs.mkdirSync(release,{recursive:true});fs.mkdirSync(output);
+if(!fs.existsSync(path.join(source,'electron.exe')))throw Error('Run npm exec -- install-electron');
+fs.cpSync(source,output,{recursive:true});
+fs.renameSync(path.join(output,'electron.exe'),path.join(output,'T3 Companion.exe'));
+const target=path.join(output,'resources','app');fs.mkdirSync(target,{recursive:true});
+for(const p of ['package.json','package-lock.json','dist','dist-electron','T3 Companion.ico'])fs.cpSync(path.join(root,p),path.join(target,p),{recursive:true});
+run(process.execPath,[npm,'ci','--omit=dev','--no-audit','--no-fund'],target);
+fs.copyFileSync(path.join(root,'README.md'),path.join(output,'README.md'));
+fs.cpSync(path.join(root,'docs'),path.join(output,'docs'),{recursive:true});
+const voice=path.join(root,'voice-runtime');if(fs.existsSync(path.join(voice,'whisper-cli.exe')) && fs.existsSync(path.join(voice,'ggml-tiny.bin')))fs.cpSync(voice,path.join(output,'resources','voice-runtime'),{recursive:true});
+const zip=output+'.zip';run(path.join(process.env.WINDIR,'System32','tar.exe'),['-a','-c','-f',zip,'-C',release,folder],root);
+const hash=crypto.createHash('sha256');fs.createReadStream(zip).on('data',d=>hash.update(d)).on('end',()=>console.log(JSON.stringify({zip,exe:path.join(output,'T3 Companion.exe'),size:fs.statSync(zip).size,sha256:hash.digest('hex')})));

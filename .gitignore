@@ -1,0 +1,36 @@
+# Dependencies and local toolchain
+/node_modules/
+/.toolchain/
+
+# Build products and downloaded speech runtime
+/dist/
+/dist-electron/
+/release/
+/voice-runtime/
+
+# Local IDE and operating system files
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+
+# Local settings, secrets, and test outputs
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.pfx
+*.log
+/userData/
+/user-data/
+/.local/
+/.cache/
+/tmp/
+/test-results/
+/coverage/
+
+# Obsolete experimental avatar sheets (not used by the app)
+/src/renderer/pet-assets/corgi-motion.png
+/src/renderer/pet-assets/midi-atlas.png

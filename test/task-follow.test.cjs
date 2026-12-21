@@ -1,0 +1,62 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {TaskFollow}=require("../dist-electron/shared/task-follow.js");
+const snap=(latest,status,active=null)=>({thread:{latestRunId:latest,status,activeRunId:active},recentRuns:latest?[{runId:latest,status}]:[]});
+const activity=(runId,sourceThreadId="t")=>({items:[{runId,sourceThreadId,visibility:"local",type:"command_execution",status:"running",commandInput:"Get-Content private.txt"}]});
+test("waits for the submitted run, shows only its activity, and expires its actual result",()=>{
+ const f=new TaskFollow();f.select("t");f.sent("t","new");
+ f.present(snap("old","completed"),undefined,10);
+ assert.equal(f.current(10).kind,"running");
+ f.present(snap("new","running","new"),activity("old"),20);
+ assert.equal(f.current(20).text,"Работает");
+ f.present(snap("new","running","new"),activity("new"),30);
+ assert.equal(f.current(30).text,"Выполняет Get-Content…");
+ f.present(snap("new","completed"),undefined,40);
+ assert.equal(f.current(40).kind,"done");
+ f.present(snap("new","completed"),undefined,16041);
+ assert.equal(f.current(16041),null);
+});
+test("does not show old outcomes, notices fast external runs, and resets after changing threads",()=>{
+ const f=new TaskFollow();f.select("t");
+ f.present(snap("old","completed"),undefined,5);assert.equal(f.current(5),null);
+ f.present(snap("new","failed"),undefined,6);assert.equal(f.current(6).kind,"error");
+ f.select("other");assert.equal(f.current(7),null);
+ f.present(snap("foreign","completed"),undefined,8);assert.equal(f.current(8),null);
+});
+test("waits on input and does not report a cancellation as success",()=>{
+ const f=new TaskFollow();f.select("t");
+ f.present(snap("r","waiting","r"),undefined,10);assert.equal(f.current(10).kind,"waiting");
+ f.present(snap("r","cancelled"),undefined,20);assert.equal(f.current(20).kind,"stopped");
+});
+test("distinguishes real activity types and does not display raw commands",()=>{
+ const f=new TaskFollow();f.select("t");
+ const run=snap("r","running","r");
+ const step=(type,status="running",more={})=>({type,status,runId:"r",sourceThreadId:"t",position:1,...more});
+ const expect=(items,label)=>{f.present(run,{items},10000);assert.equal(f.current(10000).text,label);};
+ expect([step("reasoning")],"Думает…");
+ expect([step("reasoning","completed"),step("assistant_message","running",{position:2})],"Пишет ответ…");
+ expect([step("command_execution","pending")],"Готовит команду…");
+ expect([step("command_execution","running",{commandInput:"powershell.exe -NoProfile -Command \"Get-Content secret.txt\""})],"Выполняет Get-Content…");
+ expect([step("command_execution","running",{commandInput:"cargo test --manifest-path private-file"})],"Запускает тесты (cargo)…");
+ expect([step("command_execution","running",{commandInput:"npm run build private-token"})],"Собирает проект (npm)…");
+ expect([step("command_execution","completed",{updatedAt:new Date(8200).toISOString()})],"Команда выполнена");
+ expect([step("command_execution","completed",{updatedAt:new Date(1000).toISOString()})],"Работает");
+ expect([step("file_change","running",{fileOperation:"edit"})],"Редактирует файл…");
+ expect([step("web_search")],"Ищет в интернете…");
+ expect([step("reasoning","running",{visibility:"inherited"})],"Работает");
+ f.present(snap("r","queued","r"),undefined,11000);assert.equal(f.current(11000).text,"В очереди на запуск…");
+});
+test("elapsed time comes from T3 and survives a concrete stage, not a new task",()=>{
+ const f=new TaskFollow();f.select("t");
+ const run=snap("r","running","r");
+ run.recentRuns[0].startedAt=new Date(5000).toISOString();
+ f.present(run,undefined,9000);assert.equal(f.current(9000).elapsedSince,5000);
+ f.present(run,{items:[{runId:"r",sourceThreadId:"t",type:"reasoning",status:"running"}]},10000);
+ assert.deepEqual(f.current(10000),{kind:"running",text:"Думает…"});
+ f.present(snap("r","running","r"),undefined,13000);assert.equal(f.current(13000).elapsedSince,5000);
+ f.present(snap("r2","running","r2"),undefined,15000);assert.equal(f.current(15000).elapsedSince,undefined);
+ const {taskElapsed}=require("../dist-electron/shared/task-elapsed.js");
+ assert.equal(taskElapsed(5000,3500),"00:00");
+ assert.equal(taskElapsed(5000,81000),"01:16");
+ assert.equal(taskElapsed(0,3661000),"1:01:01");
+});

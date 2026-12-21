@@ -1,0 +1,7 @@
+const {app}=require("electron"),fs=require("fs");const out=process.argv.at(-1),profile=process.argv.at(-2);app.setPath("userData",profile);const session=require("../dist-electron/main/mcp-session"),{selectableModels}=require("../dist-electron/shared/model-catalog");
+app.whenReady().then(async()=>{let a;try{
+ const settings=session.currentSettings();if(settings.transport!=="rpc")throw Error("RPC is not selected.");a=session.getAdapter();const result=await session.probe(),catalog=selectableModels(await a.modelList()),rows=(await a.threadList()).threads;
+ // Read only the most recent listed thread, emit no prompt, title, command or response body.
+ let read=null;if(rows.length){const v=await a.threadRead(rows[0].threadId);read={threadMatched:v.thread.threadId===rows[0].threadId,items:Array.isArray(v.items),runs:Array.isArray(v.recentRuns),status:v.thread.status};}
+ fs.writeFileSync(out,JSON.stringify({ok:true,transport:settings.transport,projects:result.projects,threads:result.threads,models:catalog.length,reasoningModels:catalog.filter(m=>m.options?.some(o=>o.id==="reasoningEffort")).length,read}));await a.disconnect();app.exit(0);
+}catch(e){fs.writeFileSync(out,JSON.stringify({ok:false,error:String(e?.message??e).replace(/https?:\/\/\S+|Bearer\s+\S+/gi,"[redacted]").slice(0,200)}));if(a)await a.disconnect();app.exit(1);}});
