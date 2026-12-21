@@ -17,11 +17,11 @@ fn direction(s:Sample)->Option<u8>{
 }
 struct Motion {
     ready:bool, revision:u64, connection:&'static str, reviewing:bool, was_connected:bool,
-    paperclip:bool, timed:Option<(&'static str,u64)>, restart:bool,
+    long_jump:bool, timed:Option<(&'static str,u64)>, restart:bool,
     last_mouse:Option<(f64,f64)>, changed_at:u64, frame:Frame, sent:Option<Frame>,
 }
 impl Default for Motion {
-    fn default()->Self{Self{ready:false,revision:0,connection:"offline",reviewing:false,was_connected:false,paperclip:true,timed:None,restart:false,last_mouse:None,changed_at:0,frame:Frame::default(),sent:None}}
+    fn default()->Self{Self{ready:false,revision:0,connection:"offline",reviewing:false,was_connected:false,long_jump:true,timed:None,restart:false,last_mouse:None,changed_at:0,frame:Frame::default(),sent:None}}
 }
 impl Motion {
     fn react(&mut self,pose:&'static str,duration:u64,now:u64){
@@ -40,7 +40,7 @@ impl Motion {
         if matches!(connection,"offline"|"auth")&&before!=connection&&self.was_connected{
             self.react("error",1200,now);
         }else if reaction==Some("done"){
-            self.react("jump",if self.paperclip{880}else{620},now);
+            self.react("jump",if self.long_jump{880}else{620},now);
         }else if reaction==Some("error"){
             self.react("error",1200,now);
         }
@@ -65,7 +65,7 @@ fn now()->u64{static CLOCK:OnceLock<Instant>=OnceLock::new();CLOCK.get_or_init(I
 fn change(app:&AppHandle,f:impl FnOnce(&mut Motion)){let state=app.state::<PetMotion>();if let Ok(mut motion)=state.0.lock(){f(&mut motion);};}
 pub fn react(app:&AppHandle,pose:&'static str,duration:u64){change(app,|m|m.react(pose,duration,now()));}
 pub fn drag(app:&AppHandle,dx:f64){change(app,|m|m.drag(dx,now()));}
-pub fn avatar(app:&AppHandle,id:&str){change(app,|m|{m.paperclip=id=="paperclip";m.react("hello",620,now());});}
+pub fn avatar(app:&AppHandle,id:&str){change(app,|m|{m.long_jump=matches!(id,"paperclip"|"owl");m.react("hello",620,now());});}
 pub fn context(app:&AppHandle,connection:&str,reviewing:bool,reaction:Option<&str>,revision:u64)->Result<(),String>{
     let c=match connection{"offline"=>"offline","auth"=>"auth","connected"=>"connected","working"=>"working","waiting"=>"waiting",_=>return Err("Invalid connection".into())};
     if reaction.is_some_and(|r|!matches!(r,"done"|"error")){return Err("Invalid reaction".into())}

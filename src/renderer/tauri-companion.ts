@@ -33,7 +33,7 @@ function checkedImages(raw?:PromptImage[]):RpcUploadImage[]{if(raw===undefined)r
 function modelFrom(raw:unknown):ModelSelection|undefined{const m=ob(raw);if(!m.instanceId||!m.model)return;const pairs=Object.entries(ob(m.options));if(pairs.length>32||pairs.some(([k,v])=>!/^[a-z][a-z0-9_.-]{0,95}$/i.test(k)||["constructor","prototype","__proto__"].includes(k)||(typeof v!=="boolean"&&(typeof v!=="string"||v.length>512))))throw Error("Некорректные параметры модели.");return {instanceId:id(m.instanceId),model:id(m.model),...(pairs.length?{options:Object.fromEntries(pairs) as Record<string,string|boolean>}:{})}}
 export async function makeTauriCompanion(port:TauriNativePort):Promise<CompanionBridge>{
  let stored=ob(await port.invoke("platform_read").catch(()=>({})));
- let imported=await port.invoke<AvatarEntry[]>("avatar_list").catch(()=>[]);if(!Array.isArray(imported))imported=[];let settings=settingsFrom(stored.settings),target=targetFrom(stored.target),avatar=[...builtins,...imported].some(a=>a.id===stored.avatar)?String(stored.avatar):defaultAvatar;
+ let imported=await port.invoke<AvatarEntry[]>("avatar_list").catch(()=>[]);if(!Array.isArray(imported))imported=[];let settings=settingsFrom(stored.settings),target=targetFrom(stored.target),storedAvatar=stored.avatar==="spark"?"owl":stored.avatar,avatar=[...builtins,...imported].some(a=>a.id===storedAvatar)?String(storedAvatar):defaultAvatar;
  let platform=ob(await port.invoke("platform_state").catch(()=>({}))),mode:PanelMode=platform.mode==="quick"?"quick":"full";
  let state:WindowState={pinned:platform.pinned===true,accelerator:settings.accelerator,shortcutReady:platform.shortcutReady===true,connection:"offline"};
  const handlers=new Map<string,Set<(data:any)=>void>>();

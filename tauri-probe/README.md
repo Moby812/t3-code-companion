@@ -32,3 +32,6 @@ cargo build --release
 
 ### Avatar viewport regression test
 `T3 Companion Tauri.exe --headless-pet-fixture <report.json>` checks the native hidden WebView2 viewport and verifies that the entire 192x208 canvas is scaled proportionally without clipping. It never connects to T3.
+
+### Совёнок
+Встроенная Искра заменена на совёнка в духе Duo: оригинальная векторная раскадровка без сторонних спрайтов, 88 кадров, 9 состояний и 16 направлений взгляда. Выбранная ранее Искра автоматически отображается как совёнок; Скрепыш остаётся аватаром по умолчанию. Генератор: `scripts/draw-owl.cjs`. Проверка всех кадров: `test/owl-render-smoke.cjs` (скрытая отрисовка). Неофициальный персонаж, не связан с Duolingo.

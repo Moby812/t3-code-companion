@@ -16,7 +16,7 @@ fn load(dir:&Path)->Vec<Entry>{let b=read_bounded(&dir.join("library.json"),128*
 fn write(path:&Path,data:&[u8])->Result<(),String>{use std::io::Write;let dir=path.parent().ok_or("Нет папки")?;std::fs::create_dir_all(dir).map_err(|_|"Нет папки")?;let mut f=tempfile::NamedTempFile::new_in(dir).map_err(|_|"Ошибка сохранения")?;f.write_all(data).map_err(|_|"Ошибка сохранения")?;f.as_file().sync_all().map_err(|_|"Ошибка сохранения")?;f.persist(path).map_err(|_|"Ошибка сохранения")?;Ok(())}
 fn as_data(b:&[u8])->String{format!("data:image/png;base64,{}",STANDARD.encode(b))}
 pub fn data(app:&AppHandle,id:&str)->Result<Value,String>{
- let label=match id{"paperclip"=>Some("Скрепыш"),"skull"=>Some("Черепок"),"corgi"=>Some("Корги"),"spark"=>Some("Искра"),_=>None};
+ let label=match id{"paperclip"=>Some("Скрепыш"),"skull"=>Some("Черепок"),"corgi"=>Some("Корги"),"owl"=>Some("Совёнок Duo"),_=>None};
  if let Some(label)=label{return Ok(json!({"id":id,"label":label,"rows":11}))}
  if !id_ok(id){return Err("Неизвестный аватар".into())}
  let dir=lib(app)?;let e=load(&dir).into_iter().find(|e|e.id==id).ok_or("Неизвестный аватар")?;let b=read_bounded(&dir.join(format!("{id}.png")),MAX).ok_or("Нет PNG")?;if rows(&b)?!=e.rows{return Err("Повреждён PNG".into())}Ok(json!({"id":e.id,"label":e.label,"rows":e.rows,"image":as_data(&b)}))
@@ -24,7 +24,7 @@ pub fn data(app:&AppHandle,id:&str)->Result<Value,String>{
 #[tauri::command]
 pub fn avatar_data(window:WebviewWindow,app:AppHandle,id:String)->Result<Value,String>{if window.label()!="core"{return Err("Invalid caller".into())}data(&app,&id)}
 #[tauri::command]
-pub fn avatar_current(window:WebviewWindow,app:AppHandle)->Result<Value,String>{if window.label()!="pet"{return Err("Invalid caller".into())}let id=crate::platform::selected_avatar(&app).unwrap_or_else(||"paperclip".into());let value=data(&app,&id).or_else(|_|data(&app,"paperclip"))?;if let Some(id)=value["id"].as_str(){crate::pet_motion::avatar(&app,id);}Ok(value)}
+pub fn avatar_current(window:WebviewWindow,app:AppHandle)->Result<Value,String>{if window.label()!="pet"{return Err("Invalid caller".into())}let id=crate::platform::selected_avatar(&app).unwrap_or_else(||"paperclip".into());let id=if id=="spark"{"owl".to_owned()}else{id};let value=data(&app,&id).or_else(|_|data(&app,"paperclip"))?;if let Some(id)=value["id"].as_str(){crate::pet_motion::avatar(&app,id);}Ok(value)}
 #[tauri::command]
 pub fn avatar_list(window:WebviewWindow,app:AppHandle)->Result<Vec<Value>,String>{if window.label()!="core"{return Err("Invalid caller".into())}let dir=lib(&app)?;Ok(load(&dir).into_iter().map(|e|{let preview=read_bounded(&dir.join(format!("{}.preview.png",e.id)),256*1024).map(|p|as_data(&p));json!({"id":e.id,"label":e.label,"rows":e.rows,"builtin":false,"preview":preview})}).collect())}
 #[tauri::command]

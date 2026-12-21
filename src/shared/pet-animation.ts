@@ -11,6 +11,11 @@ export const PAPERCLIP_CLIPS:Record<Pose,{row:number;count:number;frameMs:number
  hello:{row:3,count:8,frameMs:75},jump:{row:4,count:8,frameMs:105},error:{row:5,count:8,frameMs:145},
  waiting:{row:6,count:8,frameMs:180},working:{row:7,count:8,frameMs:105},review:{row:8,count:8,frameMs:150}
 };
+export const OWL_CLIPS:Record<Pose,{row:number;count:number;frameMs:number}>={
+ idle:{row:0,count:8,frameMs:185}, right:{row:1,count:8,frameMs:75},left:{row:2,count:8,frameMs:75},
+ hello:{row:3,count:8,frameMs:75},jump:{row:4,count:8,frameMs:105},error:{row:5,count:8,frameMs:145},
+ waiting:{row:6,count:8,frameMs:180},working:{row:7,count:8,frameMs:95},review:{row:8,count:8,frameMs:150}
+};
 export type PetFrame={pose:Pose;direction:number|null;generation:number};
 export function direction(dx:number,dy:number):number|null{
  if(Math.hypot(dx,dy)<12)return null;
@@ -22,5 +27,5 @@ export function cell(frame:PetFrame,elapsed:number,reduce:boolean,avatarId?:stri
   return {row:9+Math.floor(n/8),col:n%8};
  }
  if(reduce)return {row:0,col:6};
- const spec=(avatarId==="paperclip"?PAPERCLIP_CLIPS:CLIPS)[frame.pose];return {row:spec.row,col:Math.floor(Math.max(0,elapsed)/spec.frameMs)%spec.count};
+ const spec=(avatarId==="paperclip"?PAPERCLIP_CLIPS:avatarId==="owl"?OWL_CLIPS:CLIPS)[frame.pose];return {row:spec.row,col:Math.floor(Math.max(0,elapsed)/spec.frameMs)%spec.count};
 }

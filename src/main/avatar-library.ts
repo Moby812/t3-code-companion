@@ -13,7 +13,7 @@ function load():Stored{
  try{
   const x=JSON.parse(readFileSync(db(),"utf8")) as Partial<Stored>;
   const items=Array.isArray(x.items)?x.items.filter(a=>a&&typeof a.id==="string"&&importedAvatarId(a.id)&&[9,11].includes(a.rows)&&typeof a.label==="string"&&existsSync(fp(a.id))).slice(0,60).map(a=>({id:a.id,label:normalizeAvatarLabel(a.label),rows:a.rows,builtin:false})):[];
-  const previous=x.selected==="midi"?"corgi":x.selected;
+  const previous=x.selected==="midi"?"corgi":x.selected==="spark"?"owl":x.selected;
   const selected=[...builtins,...items].some(a=>a.id===previous)?previous!:defaultAvatar;
   return {selected,items};
  }catch{return {selected:defaultAvatar,items:[]};}
