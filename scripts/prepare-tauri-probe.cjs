@@ -7,6 +7,8 @@ fs.cpSync(sourceAssets,targetAssets,{recursive:true});
 let pet=fs.readFileSync(path.join(root,'dist','pet.html'),'utf8');
 pet=pet.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i,'').replace(/(<script type="module")/,'<script src="./bridge.js"></script>$1');
 fs.writeFileSync(path.join(out,'pet.html'),pet);
+fs.writeFileSync(path.join(out,'pet-fixture.html'),pet.replace('</body>','<script src="./pet-layout-fixture.js"></script></body>'));
+fs.copyFileSync(path.join(root,'tauri-probe','pet-layout-fixture.js'),path.join(out,'pet-layout-fixture.js'));
 fs.writeFileSync(path.join(out,'task.html'),pet);
 fs.writeFileSync(path.join(out,'limits.html'),pet);
 fs.copyFileSync(path.join(root,'dist','tauri.html'),path.join(out,'tauri.html'));

@@ -1,6 +1,7 @@
 html,body{width:100%;height:100%;padding:0;margin:0;background:transparent;overflow:hidden}
 body{display:grid;place-items:center}
-canvas{width:100%;height:100%;object-fit:contain;display:block;touch-action:none;cursor:grab;filter:drop-shadow(0 3px 4px #0007)}
+/* Keep the intrinsic 192x208 bitmap out of grid sizing: the native pet viewport is smaller. */
+canvas{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block;touch-action:none;cursor:grab;filter:drop-shadow(0 3px 4px #0007)}
 canvas:active{cursor:grabbing}
 @media (prefers-reduced-motion:reduce){canvas{filter:none}}
 .quota-card{box-sizing:border-box;width:100%;height:100%;padding:8px 10px;border:1px solid #6886b0;border-radius:12px;background:#1f2025;color:#fafafa;font:12px/1.35 system-ui}

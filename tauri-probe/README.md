@@ -27,3 +27,6 @@ cargo build --release
 В Windows требуется MSVC/SDK и системный WebView2. Альтернативный кросс-билд: `cargo xwin build --release --target x86_64-pc-windows-msvc` в WSL/Linux. Из корня проекта соберите portable через `scripts/package-tauri-probe.ps1 -Executable <exe> -VoiceRuntime <voice-runtime>`. Не добавляйте локальные профили, токены и runtime в git. Синтетическая проверка голоса: `--probe-transcribe <wav> <result.txt>`; скрытая проверка интерфейса и MCP-фикстур: `--headless-fixture <report.json>`. Не используйте эти режимы для реального аккаунта.
 
 Автозапуск доступен в настройках alpha, включается только пользователем.
+
+### Avatar viewport regression test
+`T3 Companion Tauri.exe --headless-pet-fixture <report.json>` checks the native hidden WebView2 viewport and verifies that the entire 192x208 canvas is scaled proportionally without clipping. It never connects to T3.
