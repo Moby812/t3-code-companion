@@ -5,6 +5,9 @@ fs.cpSync(path.join(root,'dist','assets'),path.join(out,'assets'),{recursive:tru
 let pet=fs.readFileSync(path.join(root,'dist','pet.html'),'utf8');
 pet=pet.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i,'').replace(/(<script type="module")/,'<script src="./bridge.js"></script>$1');
 fs.writeFileSync(path.join(out,'pet.html'),pet);
+fs.writeFileSync(path.join(out,'task.html'),pet);
+fs.copyFileSync(path.join(root,'dist','tauri.html'),path.join(out,'tauri.html'));
+fs.copyFileSync(path.join(root,'dist','tauri-fixture.html'),path.join(out,'tauri-fixture.html'));
 for(const n of ['bridge.js','voice.html','voice.js','voice.css'])fs.copyFileSync(path.join(root,'tauri-probe',n),path.join(out,n));
 const dest=path.join(out,'voice-src');const result=cp.spawnSync(process.execPath,[path.join(root,'node_modules/typescript/bin/tsc'),'--ignoreConfig','--skipLibCheck','--target','ES2022','--module','ESNext','--rootDir','src','--outDir',dest,'src/renderer/voice-capture.ts','src/shared/voice-audio.ts'],{cwd:root,stdio:'inherit'});if(result.status!==0)throw Error('Voice compilation failed');
 fs.copyFileSync(path.join(dest,'shared','voice-audio.js'),path.join(out,'voice-audio.js'));

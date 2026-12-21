@@ -3,7 +3,7 @@
   "description": "Only the two bundled experimental webviews",
   "windows": [
     "pet",
-    "panel"
+    "panel", "core", "task"
   ],
   "permissions": [
     "core:default"

@@ -6,7 +6,7 @@ import {quotaCountdown} from "../shared/quota-countdown";
 import {taskElapsed} from "../shared/task-elapsed";
 import "./pet.css";
 declare global{interface Window{cherepok:{ready():void;hover(entered:boolean):void;openTask(revision:number):Promise<void>;respondOffer(revision:number,accept:boolean):Promise<void>;respondApproval(revision:number,decision:ApprovalDecision):Promise<void>;onApproval(fn:(m:(PetApproval&{openRevision?:number})|null)=>void):()=>void;onOffer(fn:(m:ThreadSwitchOffer|null)=>void):()=>void;onQuota(fn:(m:PetQuota)=>void):()=>void;onTask(fn:(m:PetTask)=>void):()=>void;drag(x:number,y:number):void;click():void;menu():void;onFrame(fn:(m:PetFrame)=>void):()=>void;onAvatar(fn:(m:AvatarImage)=>void):()=>void}}}
-const surface = new URLSearchParams(location.search).get("surface");
+const surface = new URLSearchParams(location.search).get("surface")??(location.pathname.endsWith("/task.html")?"task":location.pathname.endsWith("/limits.html")?"limits":null);
 if(surface==="task"){
  const card=document.createElement("button");card.type="button";card.className="task-card";
  const dot=document.createElement("i");dot.setAttribute("aria-hidden","true");const line=document.createElement("span");
@@ -55,6 +55,7 @@ if(surface==="task"){
   }
  });
  window.addEventListener("unload",()=>{stopClock();stop();stopOffer();stopApproval();},{once:true});
+ window.cherepok.ready();
 }else if(surface==="limits"){
  const card=document.createElement("section");card.className="quota-card";card.setAttribute("role","status");document.body.replaceChildren(card);
  let ticks:((now:number)=>void)[]=[];

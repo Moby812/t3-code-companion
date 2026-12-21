@@ -1,13 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod native_rpc;
+mod platform;
+mod overlay;
 use std::{path::PathBuf, process::{Child, Command, Stdio}, sync::{Mutex, atomic::{AtomicBool, AtomicU64, Ordering}}, time::{Duration, Instant}};
 use tauri::{Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, AppHandle, State};
 #[cfg(windows)] use std::os::windows::process::CommandExt;
 
 #[derive(Default)]
-struct Voice { child: Mutex<Option<Child>>, busy: AtomicBool, generation: AtomicU64 }
+pub(crate) struct Voice { child: Mutex<Option<Child>>, busy: AtomicBool, generation: AtomicU64, in_call: AtomicBool, armed_until: AtomicU64 }
 impl Voice {
-    fn cancel(&self) {
+    pub(crate) fn active(&self)->bool{self.in_call.load(Ordering::SeqCst)}
+    pub(crate) fn cancel(&self) {
+        self.in_call.store(false,Ordering::SeqCst);self.armed_until.store(0,Ordering::SeqCst);
         self.generation.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut c)=self.child.lock() { if let Some(p)=c.as_mut() { let _=p.kill(); } }
     }
@@ -57,19 +62,45 @@ fn transcribe(voice:&Voice, bytes:&[u8], language:&str)->Result<String,String>{
     if (text.starts_with('[')&&text.ends_with(']'))||(text.starts_with('(')&&text.ends_with(')')){return Ok(String::new());}
     Ok(text.chars().take(16000).collect())
 }
+fn epoch_ms()->u64{std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
 #[tauri::command]
-fn voice_ready(window:WebviewWindow)->Result<bool,String>{if window.label()!="panel"{return Err("Invalid caller".into())}Ok(runtime().is_ok())}
+fn voice_arm(window:WebviewWindow,voice:State<'_,Voice>)->Result<(),String>{
+ if !matches!(window.label(),"panel"|"core")||!window.is_visible().unwrap_or(false)||!window.is_focused().unwrap_or(false)||runtime().is_err(){return Err("Микрофон доступен только в открытой голосовой панели".into());}
+ voice.cancel();voice.in_call.store(true,Ordering::SeqCst);voice.armed_until.store(epoch_ms()+32000,Ordering::SeqCst);Ok(())
+}
+#[tauri::command]
+fn voice_ready(window:WebviewWindow)->Result<bool,String>{if !matches!(window.label(),"panel"|"core"){return Err("Invalid caller".into())}Ok(runtime().is_ok())}
 #[tauri::command]
 async fn voice_transcribe(window:WebviewWindow, app:AppHandle, bytes:Vec<u8>, language:String)->Result<String,String>{
-    if window.label()!="panel"{return Err("Invalid caller".into());}
+    if !matches!(window.label(),"panel"|"core"){return Err("Invalid caller".into());}
     if bytes.len()>44+22*16000*2 {return Err("Недопустимый размер WAV".into());}
+    if !window.is_visible().unwrap_or(false)||!app.state::<Voice>().in_call.load(Ordering::SeqCst)||app.state::<Voice>().armed_until.swap(0,Ordering::SeqCst)<epoch_ms(){return Err("Запись уже закрыта".into());}
     tauri::async_runtime::spawn_blocking(move||transcribe(&app.state::<Voice>(),&bytes,&language)).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 fn voice_cancel(window:WebviewWindow, voice:State<'_,Voice>)->Result<(),String>{
-    if window.label()!="panel"{return Err("Invalid caller".into());}
+    if !matches!(window.label(),"panel"|"core"){return Err("Invalid caller".into());}
     voice.cancel(); Ok(())
 }
+
+fn speak(voice:&Voice,text:&str,lang:&str)->Result<(),String>{
+ use std::io::Write;
+ use base64::{Engine,engine::general_purpose::STANDARD};
+ if text.trim().is_empty()||text.chars().count()>2200||!matches!(lang,"ru"|"en"){return Err("Некорректный текст озвучки".into())}
+ if voice.busy.swap(true,Ordering::SeqCst){return Err("Голосовой модуль занят".into())}
+ struct Reset<'a>(&'a Voice);impl Drop for Reset<'_>{fn drop(&mut self){if let Ok(mut c)=self.0.child.lock(){if let Some(mut p)=c.take(){let _=p.kill();let _=p.wait();}}self.0.busy.store(false,Ordering::SeqCst);}}
+ let _reset=Reset(voice);let rev=voice.generation.load(Ordering::SeqCst);
+ let script=r#"$ErrorActionPreference='Stop'; $p=[Console]::In.ReadLine().Split(':',2); $lang=$p[0];$text=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[1])); Add-Type -AssemblyName System.Speech; $s=[System.Speech.Synthesis.SpeechSynthesizer]::new();try{$v=$s.GetInstalledVoices()|Where-Object {$_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $lang}|Select-Object -First 1;if(!$v){exit 7};$s.SelectVoice($v.VoiceInfo.Name);$s.Speak($text)}finally{$s.Dispose()}"#;
+ let encoded=STANDARD.encode(script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+ let exe=PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(||"C:/Windows".into())).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+ let mut cmd=Command::new(exe);cmd.args(["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",&encoded]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+ #[cfg(windows)]cmd.creation_flags(0x08000000);
+ {let mut c=voice.child.lock().map_err(|_|"Voice lock")?;if voice.generation.load(Ordering::SeqCst)!=rev{return Ok(())}let mut child=cmd.spawn().map_err(|_|"Не удалось запустить речь Windows")?;if let Some(mut stdin)=child.stdin.take(){let line=format!("{}:{}\n",lang,STANDARD.encode(text.as_bytes()));let _=stdin.write_all(line.as_bytes());}*c=Some(child);}
+ let start=Instant::now();loop{if voice.generation.load(Ordering::SeqCst)!=rev{return Ok(())}if start.elapsed()>Duration::from_secs(120){return Err("Истекло время озвучки".into())}let status={let mut c=voice.child.lock().map_err(|_|"Voice lock")?;c.as_mut().ok_or("Нет процесса речи")?.try_wait().map_err(|_|"Ошибка озвучки")?};if let Some(st)=status{return if st.success(){Ok(())}else if st.code()==Some(7){Err("В Windows нет локального голоса выбранного языка".into())}else{Err("Ошибка озвучки Windows".into())}}std::thread::sleep(Duration::from_millis(50));}
+}
+#[tauri::command]
+async fn voice_say(window:WebviewWindow,app:AppHandle,text:String,language:String)->Result<(),String>{if !matches!(window.label(),"panel"|"core")||!window.is_visible().unwrap_or(false)||!app.state::<Voice>().in_call.load(Ordering::SeqCst){return Err("Звонок завершён".into())}tauri::async_runtime::spawn_blocking(move||speak(&app.state::<Voice>(),&text,&language)).await.map_err(|e|e.to_string())?}
+
 #[tauri::command]
 fn pet_drag(window:WebviewWindow, dx:f64,dy:f64)->Result<(),String>{
     if window.label()!="pet"||!dx.is_finite()||!dy.is_finite()||dx.abs()>1000.0||dy.abs()>1000.0{return Err("Invalid move".into());}
@@ -79,8 +110,9 @@ fn pet_drag(window:WebviewWindow, dx:f64,dy:f64)->Result<(),String>{
     window.set_position(p).map_err(|e|e.to_string())
 }
 #[tauri::command]
-fn open_panel(window:WebviewWindow,app:AppHandle)->Result<(),String>{
+fn open_panel(window:WebviewWindow,app:AppHandle,mode:Option<String>)->Result<(),String>{
     if window.label()!="pet"{return Err("Invalid caller".into());}
+    if app.get_webview_window("core").is_some(){return platform::show_mode(&app,mode.as_deref().unwrap_or("quick"),true);}
     let panel=app.get_webview_window("panel").ok_or("No panel")?;
     let p=window.outer_position().map_err(|e|e.to_string())?;let scale=window.scale_factor().map_err(|e|e.to_string())?;
     let m=window.current_monitor().map_err(|e|e.to_string())?.ok_or("No monitor")?;
@@ -94,14 +126,17 @@ fn open_panel(window:WebviewWindow,app:AppHandle)->Result<(),String>{
 }
 #[tauri::command]
 fn hide_panel(window:WebviewWindow,voice:State<'_,Voice>)->Result<(),String>{
-    if window.label()!="panel"{return Err("Invalid caller".into());}
+    if !matches!(window.label(),"panel"|"core"){return Err("Invalid caller".into());}
     voice.cancel();window.hide().map_err(|e|e.to_string())
 }
 #[tauri::command]
 fn exit_probe(window:WebviewWindow,app:AppHandle)->Result<(),String>{
-    if window.label()!="panel"{return Err("Invalid caller".into());}
+    if !matches!(window.label(),"panel"|"core"){return Err("Invalid caller".into());}
     app.state::<Voice>().cancel();app.exit(0);Ok(())
 }
+struct FixtureReport(Option<PathBuf>);
+#[tauri::command]
+fn platform_fixture_report(window:WebviewWindow,app:AppHandle,state:State<'_,FixtureReport>,report:serde_json::Value)->Result<(),String>{if window.label()!="core"{return Err("Invalid caller".into())}let path=state.0.as_ref().ok_or("Not a test run")?;let data=serde_json::to_vec_pretty(&report).map_err(|_|"Bad report")?;if data.len()>16384{return Err("Result too large".into())}std::fs::write(path,data).map_err(|_|"Result write failed")?;app.exit(0);Ok(())}
 fn main(){
     let args:Vec<_>=std::env::args_os().collect();
     // Read a synthetic WAV and place a result in a caller-chosen test file; no T3 connectivity.
@@ -109,12 +144,13 @@ fn main(){
       let result=std::fs::read(&args[2]).map_err(|e|e.to_string()).and_then(|b|transcribe(&Voice::default(),&b,"ru"));
       let (status,text)=match result{Ok(t)=>(0,t),Err(e)=>(1,e)};let _=std::fs::write(&args[3],text);std::process::exit(status);
     }
-    tauri::Builder::default().manage(Voice::default()).invoke_handler(tauri::generate_handler![pet_drag,open_panel,hide_panel,exit_probe,voice_ready,voice_transcribe,voice_cancel])
-      .setup(|app|{
+    let fixture=args.iter().position(|a|a=="--headless-fixture").and_then(|i|args.get(i+1)).map(PathBuf::from);let is_fixture=fixture.is_some();
+    tauri::Builder::default().manage(FixtureReport(fixture)).plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app,_,event|{if event.state()==tauri_plugin_global_shortcut::ShortcutState::Pressed{let _=platform::toggle(app);}}).build()).plugin(tauri_plugin_autostart::Builder::new().args(["--full"]).build()).manage(Voice::default()).manage(platform::Platform::default()).manage(overlay::Overlay::default()).manage(native_rpc::NativeRpc::new().expect("RPC client")).invoke_handler(tauri::generate_handler![pet_drag,open_panel,hide_panel,exit_probe,voice_ready,voice_arm,voice_transcribe,voice_cancel,voice_say,native_rpc::rpc_authorized,native_rpc::rpc_pair,native_rpc::rpc_shell,native_rpc::rpc_socket_open,native_rpc::rpc_socket_send,native_rpc::rpc_socket_close,native_rpc::rpc_upload,platform::platform_read,platform::platform_save,platform::platform_state,platform::platform_resize,platform::platform_hide,platform::platform_pin,platform::platform_avatar,platform::platform_pose,platform::platform_open_thread,platform::platform_copy,overlay::overlay_update,overlay::overlay_ready,overlay::overlay_action,platform::platform_hotkey,platform::platform_autostart,platform_fixture_report])
+      .setup(move |app|{
         let pet=WebviewWindowBuilder::new(app,"pet",WebviewUrl::App("pet.html".into())).title("T3 Companion Tauri Probe Pet").inner_size(119.0,129.0).decorations(false).transparent(true).shadow(false).always_on_top(true).focusable(false).focused(false).skip_taskbar(true).resizable(false).visible(false).build()?;
-        let _panel=WebviewWindowBuilder::new(app,"panel",WebviewUrl::App("voice.html".into())).title("T3 Companion Tauri - Voice Probe").inner_size(390.0,255.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).build()?;
+        if is_fixture{platform::build_core(app,true)?;}else if args.iter().any(|a|a=="--full"){platform::build_core(app,false)?;overlay::build(app)?;platform::build_tray(app)?;}else{let _panel=WebviewWindowBuilder::new(app,"panel",WebviewUrl::App("voice.html".into())).title("T3 Companion Tauri - Voice Probe").inner_size(390.0,255.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).build()?;}
         if let Some(m)=pet.primary_monitor()?{let work=m.work_area();let s=pet.outer_size()?;pet.set_position(PhysicalPosition::new(work.position.x+work.size.width as i32-s.width as i32-20,work.position.y+work.size.height as i32-s.height as i32-40))?;}
-        pet.show()?;pet.set_always_on_top(true)?;
+        if !is_fixture{pet.show()?;pet.set_always_on_top(true)?;}
         Ok(())
       }).run(tauri::generate_context!()).expect("Tauri probe failed");
 }
