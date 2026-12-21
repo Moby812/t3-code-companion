@@ -2,7 +2,8 @@ import type {Json} from "./contracts";
 const ob=(x:unknown):Json=>x&&typeof x==="object"&&!Array.isArray(x)?x as Json:{};
 // The wire is transport-injected and runs in either Node or WebView2; browser timers are numbers.
 const unref=(timer:unknown)=>{if(timer!==null&&typeof timer==="object"&&"unref" in timer&&typeof timer.unref==="function")timer.unref();};
-type Pending={resolve:(x:unknown)=>void;reject:(x:Error)=>void;timer:ReturnType<typeof setTimeout>};
+const failureLabel=(tag:string)=>({"orchestration.launchThread":"создание нового треда","orchestration.dispatchCommand":"отправка сообщения или подтверждение","orchestration.getThreadProjection":"чтение треда","projects.ensureScratch":"создание No project","attachments.createUploadUrl":"подготовка вложения","attachments.delete":"удаление временного вложения","server.probe":"проверка связи","server.getConfig":"чтение конфигурации","orchestration.searchThreads":"поиск тредов"} as Record<string,string>)[tag]??"операция T3";
+type Pending={tag:string;resolve:(x:unknown)=>void;reject:(x:Error)=>void;timer:ReturnType<typeof setTimeout>};
 export class RpcWire {
  private ws?:WebSocket;private starting?:Promise<void>;private generation=0;private next=1;
  private pending=new Map<string,Pending>();private streams=new Map<string,{onValue:(x:unknown)=>void;onEnd:()=>void}>();private heartbeat?:ReturnType<typeof setInterval>;
@@ -43,14 +44,14 @@ export class RpcWire {
     const sub=this.streams.get(id);if(sub){this.streams.delete(id);sub.onEnd();continue;}
     const p=this.pending.get(id);if(!p)continue;
     this.pending.delete(id);clearTimeout(p.timer);
-    const exit=ob(m.exit);if(exit._tag==="Success")p.resolve(exit.value);else p.reject(Error("T3 отклонил запрос RPC."));
+    const exit=ob(m.exit);if(exit._tag==="Success")p.resolve(exit.value);else p.reject(Error("T3 отклонил запрос RPC: "+failureLabel(p.tag)+"."));
    }
   }catch{this.close();}
  }
  async request(tag:string,payload:Json):Promise<unknown>{
   await this.connect();const id=String(this.next++);
   return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(id);reject(Error("Истекло время RPC. Проверь результат в T3 перед повтором."));},20000);unref(timer);
-   this.pending.set(id,{resolve,reject,timer});try{this.write({_tag:"Request",id,tag,payload,headers:[]});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
+   this.pending.set(id,{tag,resolve,reject,timer});try{this.write({_tag:"Request",id,tag,payload,headers:[]});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
   });
  }
  async subscribe(tag:string,payload:Json,onValue:(v:unknown)=>void,onEnd:()=>void){

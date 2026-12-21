@@ -63,7 +63,7 @@ test('native adapter uses only native endpoints, launches supervised and keeps r
   const requestId='mock-image-id';
   const launch=await a.launchThread('test','p',{instanceId:'codex',model:'gpt-test',options:{reasoningEffort:'high'}},[img],requestId);
   assert.ok(launch.threadId);const launchPayload=sent.find(x=>x.tag==='orchestration.launchThread').payload;
-  assert.equal(launchPayload.runtimeMode,'approval-required');assert.equal(launchPayload.modelSelection.options.reasoningEffort,'high');assert.equal(launchPayload.initialMessage.attachments[0].id,'image1');
+  assert.equal(launchPayload.runtimeMode,'approval-required');assert.equal(launchPayload.reuseExistingThread,false);assert.equal(launchPayload.modelSelection.options.reasoningEffort,'high');assert.equal(launchPayload.initialMessage.attachments[0].id,'image1');
   await a.launchThread('test','p',{instanceId:'codex',model:'gpt-test',options:{reasoningEffort:'high'}},[img],requestId);
   assert.equal(sent.filter(x=>x.tag==='orchestration.launchThread').length,1);
   for(const mode of ['approval-required','auto-accept-edits','auto','full-access']){thread.runtimeMode=mode;await a.sendThread('t','next');const payload=sent.filter(x=>x.tag==='orchestration.dispatchCommand').at(-1).payload;assert.equal(payload.dispatchMode.type,'queue_after_active');assert.equal(payload.type,'message.dispatch');assert.equal(payload.threadId,'t');assert.equal(Object.hasOwn(payload,'runtimeMode'),false);assert.equal(thread.runtimeMode,mode);}

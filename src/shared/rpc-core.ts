@@ -114,7 +114,7 @@ export class RpcCore<I extends RpcUploadImage=RpcUploadImage> {
     const pid=projectId??s(p?.id)??"";
     const target=pid||s((await this.rpc("projects.ensureScratch",{})).projectId);if(!safeId(target))throw Error("Не удалось выбрать No project.");
     const refs=images.length?await this.refs(images,a):[];
-    const r=await this.rpc("orchestration.launchThread",{commandId:a.commandId,threadId:a.threadId,reuseExistingThread:true,creationSource:"web",projectId:target,title:message.slice(0,60)||"Изображение",modelSelection:{instanceId:selection.instanceId,model:selection.model,options:opts},runtimeMode:"approval-required",interactionMode:"default",workspaceStrategy:{type:"root"},initialMessage:{messageId:a.messageId,text:message,attachments:refs}});
+    const r=await this.rpc("orchestration.launchThread",{commandId:a.commandId,threadId:a.threadId,reuseExistingThread:false,creationSource:"web",projectId:target,title:message.slice(0,60)||"Изображение",modelSelection:{instanceId:selection.instanceId,model:selection.model,options:opts},runtimeMode:"approval-required",interactionMode:"default",workspaceStrategy:{type:"root"},initialMessage:{messageId:a.messageId,text:message,attachments:refs}});
     if(r.threadId!==a.threadId)throw Error("T3 вернул другой тред; проверь результат вручную.");
     const data=normalizeRpcThread(ob(r.projection),this.link(a.threadId));const run=arr(data.recentRuns).find(x=>active.has(s(x.status)));
     a.result={threadId:a.threadId,link:this.link(a.threadId),runId:run?.runId};
