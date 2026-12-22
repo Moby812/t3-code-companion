@@ -2,6 +2,9 @@
 
 mod native_rpc;
 mod platform;
+mod panel;
+#[cfg(all(test, windows))]
+mod panel_smoke;
 mod overlay;
 mod quota;
 mod avatar_native;
@@ -153,7 +156,7 @@ fn main(){
       .setup(move |app|{
         if is_fixture&&approval_fixture{let _task=WebviewWindowBuilder::new(app,"task",WebviewUrl::App("approval-fixture.html".into())).title("T3 hidden approval layout fixture").inner_size(350.0,182.0).decorations(false).transparent(true).shadow(false).focusable(false).focused(false).skip_taskbar(true).resizable(false).visible(false).build()?;return Ok(());}
         let pet=WebviewWindowBuilder::new(app,"pet",WebviewUrl::App(if pet_fixture{"pet-fixture.html"}else{"pet.html"}.into())).title("T3 Companion Tauri Pet").inner_size(119.0,129.0).decorations(false).transparent(true).shadow(false).always_on_top(true).focusable(false).focused(false).skip_taskbar(true).resizable(false).visible(false).build()?;
-        if is_fixture{if !pet_fixture{platform::build_core(app,true)?;}}else if !args.iter().any(|a|a=="--probe-ui"){platform::build_core(app,false)?;overlay::build(app)?;quota::build(app)?;platform::build_tray(app)?;}else{let _panel=WebviewWindowBuilder::new(app,"panel",WebviewUrl::App("voice.html".into())).title("T3 Companion Tauri - Voice Probe").inner_size(390.0,255.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).build()?;}
+        if is_fixture{if !pet_fixture{platform::build_core(app,true)?;}}else if !args.iter().any(|a|a=="--probe-ui"){platform::build_core(app,false)?;overlay::start(app.handle().clone());quota::start(app.handle().clone());platform::build_tray(app)?;}else{let _panel=WebviewWindowBuilder::new(app,"panel",WebviewUrl::App("voice.html".into())).title("T3 Companion Tauri - Voice Probe").inner_size(390.0,255.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).build()?;}
         if let Some(m)=pet.primary_monitor()?{let work=m.work_area();let s=pet.outer_size()?;pet.set_position(PhysicalPosition::new(work.position.x+work.size.width as i32-s.width as i32-20,work.position.y+work.size.height as i32-s.height as i32-40))?;}
         if !is_fixture{pet.show()?;pet.set_always_on_top(true)?;platform::guard_overlays(app.handle().clone());pet_motion::start(app.handle().clone());}
         Ok(())

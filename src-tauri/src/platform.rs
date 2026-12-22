@@ -142,7 +142,7 @@ pub fn build_tray(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>>{
   "show"=>{let _=toggle(app);},
   "pin"=>{let state=app.state::<Platform>();if let Ok(mut p)=state.0.lock(){p.pinned=!p.pinned;let _=app.emit_to("core","companion-platform",p.clone());};},
   "reconnect"=>{let _=app.emit_to("core","companion-reconnect",());},
-  "pet"=>{if let Some(w)=app.get_webview_window("pet"){if w.is_visible().unwrap_or(false){let _=w.hide();crate::quota::dismiss(app);if let Some(t)=app.get_webview_window("task"){let _=t.hide();}}else{let _=w.show();crate::pet_motion::react(app,"hello",620);}}},
+  "pet"=>{if let Some(w)=app.get_webview_window("pet"){if w.is_visible().unwrap_or(false){let _=w.hide();crate::quota::dismiss(app);crate::pet_motion::hidden(app);}else{let _=w.show();crate::pet_motion::react(app,"hello",620);}app.state::<crate::overlay::Overlay>().panel.refresh();}},
   "avatars"=>{let _=show_mode(app,"full",false);let _=app.emit_to("core","companion-avatar-open",());},
   "settings"=>{let _=show_mode(app,"full",false);let _=app.emit_to("core","companion-settings",());},
   "quit"=>{app.state::<crate::Voice>().cancel();app.exit(0);},_=>{}

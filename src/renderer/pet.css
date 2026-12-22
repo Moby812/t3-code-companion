@@ -27,12 +27,10 @@ canvas:active{cursor:grabbing}
 .task-card b[hidden]{display:none}
 .task-card span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-card i{flex:none;width:8px;height:8px;border-radius:50%;background:#79aaff}
-.task-card[data-kind=running] i{animation:task-pulse 1.5s ease-in-out infinite}
+.task-card[data-kind=running] i{box-shadow:0 0 0 3px #79aaff30}
 .task-card[data-kind=waiting] i,.task-card[data-kind=stopped] i{background:#fbbf69}
 .task-card[data-kind=done] i{background:#65d5a5}
 .task-card[data-kind=error] i{background:#fb839a}
-@keyframes task-pulse{50%{opacity:.42;transform:scale(.75)}}
-@media (prefers-reduced-motion:reduce){.task-card i{animation:none}}
 
 /* Short-lived, non-focus-stealing invitation to follow another active T3 run. */
 .task-card[hidden],.switch-card[hidden],.switch-card small[hidden]{display:none}

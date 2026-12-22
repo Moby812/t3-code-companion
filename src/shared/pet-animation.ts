@@ -21,11 +21,22 @@ export function direction(dx:number,dy:number):number|null{
  if(Math.hypot(dx,dy)<12)return null;
  return (Math.round(Math.atan2(dx,-dy)/(Math.PI/8))+16)%16;
 }
+function clip(pose:Pose,avatarId?:string){
+ return (avatarId==="paperclip"?PAPERCLIP_CLIPS:avatarId==="owl"?OWL_CLIPS:CLIPS)[pose];
+}
+
+// Anchor each wake-up to the original clip start so late timers skip missed
+// frames instead of accumulating drift. Static poses wait for a new event.
+export function nextFrameDelay(frame:PetFrame,elapsed:number,reduce:boolean,avatarId?:string){
+ if(reduce||(frame.pose==="idle"&&frame.direction!==null))return undefined;
+ const {frameMs}=clip(frame.pose,avatarId);
+ return Math.ceil(frameMs-Math.max(0,elapsed)%frameMs);
+}
 export function cell(frame:PetFrame,elapsed:number,reduce:boolean,avatarId?:string){
  if(frame.pose==="idle"&&frame.direction!==null&&!reduce){
   const n=frame.direction;
   return {row:9+Math.floor(n/8),col:n%8};
  }
  if(reduce)return {row:0,col:6};
- const spec=(avatarId==="paperclip"?PAPERCLIP_CLIPS:avatarId==="owl"?OWL_CLIPS:CLIPS)[frame.pose];return {row:spec.row,col:Math.floor(Math.max(0,elapsed)/spec.frameMs)%spec.count};
+ const spec=clip(frame.pose,avatarId);return {row:spec.row,col:Math.floor(Math.max(0,elapsed)/spec.frameMs)%spec.count};
 }

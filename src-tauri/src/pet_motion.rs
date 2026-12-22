@@ -1,4 +1,10 @@
 use serde::Serialize;
+use tokio::sync::Notify;
+use std::time::Duration;
+
+const ACTIVE_MS: u64 = 58;
+const IDLE_MS: u64 = 240;
+const GAZE_MS: u64 = 1150;
 use std::{sync::{Mutex,OnceLock},time::Instant};
 use tauri::{AppHandle,Emitter,Manager,WebviewWindow};
 
@@ -46,6 +52,18 @@ impl Motion {
         }
     }
     fn hidden(&mut self){self.last_mouse=None;self.sent=None;}
+    fn needs_gaze(&self, now:u64)->bool {
+        self.ready && !self.timed.is_some_and(|(_,until)| now < until)
+            && !matches!(self.connection,"working"|"waiting") && !self.reviewing
+    }
+    // The WebView animates each clip independently. Only gaze needs polling.
+    fn next_tick(&self, now:u64)->Option<u64> {
+        if !self.ready {return None}
+        if let Some((_,until))=self.timed {return Some(until.saturating_sub(now))}
+        if !self.needs_gaze(now) {return None}
+        let remaining=GAZE_MS.saturating_sub(now.saturating_sub(self.changed_at));
+        Some(if remaining>0 {ACTIVE_MS.min(remaining)} else {IDLE_MS})
+    }
     fn tick(&mut self,now:u64,sample:Option<Sample>)->Option<Frame>{
         if !self.ready{return None}
         if let Some(s)=sample{if self.last_mouse!=Some(s.mouse){self.last_mouse=Some(s.mouse);self.changed_at=now;}}
@@ -54,17 +72,39 @@ impl Motion {
             "working"=>"working","waiting"=>"waiting",_ if self.reviewing=>"review",_=>"idle"});
         if self.restart||self.frame.pose!=pose{self.frame.generation=self.frame.generation.wrapping_add(1);self.restart=false;}
         self.frame.pose=pose;
-        self.frame.direction=if pose=="idle"&&now.saturating_sub(self.changed_at)<1150{sample.and_then(direction)}else{None};
+        self.frame.direction=if pose=="idle"&&now.saturating_sub(self.changed_at)<GAZE_MS{sample.and_then(direction)}else{None};
         if self.sent==Some(self.frame){None}else{self.sent=Some(self.frame);Some(self.frame)}
     }
 }
 
 #[derive(Default)]
-pub struct PetMotion(Mutex<Motion>);
+pub struct PetMotion {
+    motion: Mutex<Motion>,
+    changed: Notify,
+}
 fn now()->u64{static CLOCK:OnceLock<Instant>=OnceLock::new();CLOCK.get_or_init(Instant::now).elapsed().as_millis() as u64}
-fn change(app:&AppHandle,f:impl FnOnce(&mut Motion)){let state=app.state::<PetMotion>();if let Ok(mut motion)=state.0.lock(){f(&mut motion);};}
+fn change(app:&AppHandle,f:impl FnOnce(&mut Motion)){
+    let state=app.state::<PetMotion>();
+    if let Ok(mut motion)=state.motion.lock() {
+        f(&mut motion);
+        state.changed.notify_one();
+    };
+}
+pub fn hidden(app:&AppHandle){
+    change(app,Motion::hidden);
+    let _=app.emit_to("pet","companion-suspend",());
+}
 pub fn react(app:&AppHandle,pose:&'static str,duration:u64){change(app,|m|m.react(pose,duration,now()));}
-pub fn drag(app:&AppHandle,dx:f64){change(app,|m|m.drag(dx,now()));}
+pub fn drag(app:&AppHandle,dx:f64){
+    if dx.abs() <= 1.0 { return }
+    let state = app.state::<PetMotion>();
+    if let Ok(mut m) = state.motion.lock() {
+        m.drag(dx,now());
+        // Extending a run in the same direction only moves its deadline.
+        // The existing timer will see the new deadline when it wakes up.
+        if m.restart { state.changed.notify_one(); }
+    };
+}
 pub fn avatar(app:&AppHandle,id:&str){change(app,|m|{m.long_jump=matches!(id,"paperclip"|"owl");m.react("hello",620,now());});}
 pub fn context(app:&AppHandle,connection:&str,reviewing:bool,reaction:Option<&str>,revision:u64)->Result<(),String>{
     let c=match connection{"offline"=>"offline","auth"=>"auth","connected"=>"connected","working"=>"working","waiting"=>"waiting",_=>return Err("Invalid connection".into())};
@@ -76,22 +116,44 @@ pub fn pet_ready(window:WebviewWindow,app:AppHandle)->Result<(),String>{
     if window.label()!="pet"{return Err("Invalid caller".into())}
     change(&app,|m|{m.ready=true;m.sent=None;m.react("hello",620,now());});Ok(())
 }
+fn sample(w: &WebviewWindow, stationary: Option<(f64,f64)>) -> Option<Sample> {
+    let p = w.cursor_position().ok()?;
+    let mouse = (p.x,p.y);
+    // Once gaze has expired, a stationary pointer needs no window/DPI queries.
+    if stationary == Some(mouse) { return None }
+    let o = w.inner_position().ok()?;
+    let s = w.inner_size().ok()?;
+    let scale = w.scale_factor().ok()?;
+    if !scale.is_finite() || scale <= 0.0 { return None }
+    Some(Sample { mouse, origin:(o.x as f64,o.y as f64),size:(s.width as f64,s.height as f64),scale })
+}
+
 pub fn start(app:AppHandle){
-    tauri::async_runtime::spawn(async move{
-        loop{
-            tokio::time::sleep(std::time::Duration::from_millis(58)).await;
-            let Some(w)=app.get_webview_window("pet")else{return};
-            let visible=w.is_visible().unwrap_or(false);
-            if !visible{change(&app,Motion::hidden);continue;}
-            // Read only the current pointer coordinate for gaze. No hooks, input injection, storage, or network.
-            let sample=(||{
-                let p=w.cursor_position().ok()?;let o=w.inner_position().ok()?;let s=w.inner_size().ok()?;let scale=w.scale_factor().ok()?;
-                if !scale.is_finite()||scale<=0.0{return None}
-                Some(Sample{mouse:(p.x,p.y),origin:(o.x as f64,o.y as f64),size:(s.width as f64,s.height as f64),scale})
-            })();
-            let state=app.state::<PetMotion>();
-            let frame=state.0.lock().ok().and_then(|mut m|m.tick(now(),sample));
-            if let Some(frame)=frame{let _=app.emit_to("pet","companion-pose",frame);}
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<PetMotion>();
+        let Some(w) = app.get_webview_window("pet") else { return };
+        loop {
+            if !w.is_visible().unwrap_or(false) {
+                state.changed.notified().await;
+                continue;
+            }
+            let t = now();
+            let (gaze,stationary) = {
+                let Ok(m) = state.motion.lock() else { return };
+                let stationary = if t.saturating_sub(m.changed_at) >= GAZE_MS { m.last_mouse } else { None };
+                (m.needs_gaze(t),stationary)
+            };
+            let pointer = if gaze { sample(&w,stationary) } else { None };
+            let (frame,delay) = {
+                let Ok(mut m) = state.motion.lock() else { return };
+                let t = now();
+                (m.tick(t,pointer),m.next_tick(t))
+            };
+            if let Some(frame) = frame { let _=app.emit_to("pet","companion-pose",frame); }
+            match delay {
+                Some(ms) => { let _ = tokio::time::timeout(Duration::from_millis(ms),state.changed.notified()).await; }
+                None => state.changed.notified().await,
+            }
         }
     });
 }
@@ -130,6 +192,36 @@ mod tests{
         assert_eq!(m.tick(2150,None).unwrap().pose,"review");
         m.context("offline",false,None,7,2200);assert_eq!(m.tick(2200,None).unwrap().pose,"error");
         assert_eq!(m.tick(3400,None).unwrap().pose,"idle");
+    }
+    #[test]
+    fn idle_gaze_slows_and_resumes_on_motion() {
+        let mut m=Motion{ready:true,..Motion::default()};
+        m.tick(100,Some(sample((-500.0,-236.3),1.0)));
+        assert_eq!(m.next_tick(100),Some(58));
+        assert_eq!(m.next_tick(1240),Some(10));
+        assert_eq!(m.tick(1250,None).unwrap().direction,None);
+        assert_eq!(m.next_tick(1250),Some(240));
+        m.tick(1800,Some(sample((-550.0,-236.3),1.0)));
+        assert_eq!(m.next_tick(1800),Some(58));
+    }
+    #[test]
+    fn animations_sleep_until_expiry_or_context_change() {
+        let mut m=Motion::default();
+        assert_eq!(m.next_tick(0),None);
+        m.ready=true;
+        m.react("hello",620,0);
+        assert!(!m.needs_gaze(10));
+        assert_eq!(m.next_tick(10),Some(610));
+        m.drag(20.0,100);
+        assert_eq!(m.next_tick(100),Some(480));
+        for (i,c) in ["working","waiting","connected"].iter().enumerate() {
+            m.context(c,true,None,i as u64+1,580);
+            m.tick(580,None);
+            assert!(!m.needs_gaze(580));
+            assert_eq!(m.next_tick(580),None);
+        }
+        m.context("connected",false,None,4,700);
+        assert!(m.needs_gaze(700));
     }
     #[test]fn hidden_resumes_without_stale_frame(){let mut m=Motion::default();m.ready=true;m.tick(0,None);m.hidden();assert!(m.tick(1,None).is_some());}
 }

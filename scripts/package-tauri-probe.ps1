@@ -7,7 +7,9 @@ if((Get-Item -LiteralPath $exec).Extension -ne '.exe'){throw 'Expected Tauri Win
 $expected=@('whisper-cli.exe','ggml-tiny.bin','ggml-base.dll','ggml-cpu.dll','ggml.dll','SDL2.dll','whisper.dll','LICENSE.whisper.cpp.txt')
 foreach($n in $expected){if(-not (Test-Path -LiteralPath (Join-Path $voice $n) -PathType Leaf)){throw "Missing $n"}}
 if((Get-FileHash -LiteralPath (Join-Path $voice 'ggml-tiny.bin') -Algorithm SHA256).Hash -ne 'BE07E048E1E599AD46341C8D2A135645097A538221678B7ACDD1B1919C6E1B21'){throw 'Voice model hash mismatch'}
-$base=Join-Path $root 'tauri-probe\output'; $name='T3-Companion-Tauri-2.0.0-'+(Get-Date -Format yyyyMMdd-HHmmss);$out=Join-Path $base $name
+$version=(Get-Content -LiteralPath (Join-Path $root 'src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json).version
+if((Get-Item -LiteralPath $exec).VersionInfo.ProductVersion -ne $version){throw "Expected Tauri version $version"}
+$base=Join-Path $root 'tauri-probe\output'; $name="T3-Companion-Tauri-$version-"+(Get-Date -Format yyyyMMdd-HHmmss);$out=Join-Path $base $name
 if(Test-Path -LiteralPath $out){throw 'Output already exists'}
 [IO.Directory]::CreateDirectory((Join-Path $out 'voice-runtime'))|Out-Null
 Copy-Item -LiteralPath $exec -Destination (Join-Path $out 'T3 Companion Tauri.exe')
