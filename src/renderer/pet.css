@@ -1,6 +1,7 @@
 html,body{width:100%;height:100%;padding:0;margin:0;background:transparent;overflow:hidden}
 body{display:grid;place-items:center}
-canvas{width:100%;height:100%;object-fit:contain;display:block;touch-action:none;cursor:grab;filter:drop-shadow(0 3px 4px #0007)}
+/* Keep the intrinsic 192x208 bitmap out of grid sizing: the native pet viewport is smaller. */
+canvas{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block;touch-action:none;cursor:grab;filter:drop-shadow(0 3px 4px #0007)}
 canvas:active{cursor:grabbing}
 @media (prefers-reduced-motion:reduce){canvas{filter:none}}
 .quota-card{box-sizing:border-box;width:100%;height:100%;padding:8px 10px;border:1px solid #6886b0;border-radius:12px;background:#1f2025;color:#fafafa;font:12px/1.35 system-ui}
@@ -47,10 +48,11 @@ canvas:active{cursor:grabbing}
 
 /* Native RPC one-time confirmation: same dark card and blue accent as thread offers. */
 .approval-card[hidden],.approval-open[hidden]{display:none}
-.approval-card{box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;gap:4px;padding:9px 10px;border:1px solid #6886b0;border-radius:12px;background:#1f2025;color:#f4f4f5;box-shadow:0 2px 6px #0005;font:12px/1.35 system-ui}
-.approval-card strong{font-size:12px;color:#a8c7ff}
+/* The native window is the size limit, not the intrinsic height of a long command. */
+.approval-card{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:4px;overflow:hidden;padding:9px 10px;border:1px solid #6886b0;border-radius:12px;background:#1f2025;color:#f4f4f5;box-shadow:0 2px 6px #0005;font:12px/1.35 system-ui}
+.approval-card strong{font-size:12px;color:#a8c7ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .approval-card small{color:#d4d4d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.approval-detail{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;padding:6px 7px;border-radius:6px;background:#17181d;border:1px solid #393c46;color:#f4f4f5;font:11px/1.4 system-ui;scrollbar-width:thin}
-.approval-actions{flex-wrap:wrap;justify-content:flex-start;gap:5px;margin-top:3px}
+.approval-detail{box-sizing:border-box;min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;padding:6px 7px;border-radius:6px;background:#17181d;border:1px solid #393c46;color:#f4f4f5;font:11px/1.4 system-ui;scrollbar-width:thin}
+.approval-actions{min-width:0;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:5px;margin-top:3px}
 .approval-actions button{white-space:nowrap}
 .approval-actions .approval-open{margin-left:auto;background:transparent;color:#a8c7ff}

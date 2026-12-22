@@ -34,3 +34,9 @@ Thumbs.db
 # Obsolete experimental avatar sheets (not used by the app)
 /src/renderer/pet-assets/corgi-motion.png
 /src/renderer/pet-assets/midi-atlas.png
+
+/src-tauri/target/
+/src-tauri/gen/
+/tauri-probe/dist/
+/tauri-probe/output/
+

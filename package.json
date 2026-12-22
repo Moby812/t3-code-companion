@@ -1,6 +1,6 @@
 {
   "name": "t3-code-companion",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "main": "dist-electron/main/index.js",
   "scripts": {
@@ -13,6 +13,7 @@
     "setup:voice": "node scripts/setup-voice.cjs"
   },
   "dependencies": {
+    "@cfworker/json-schema": "4.1.1",
     "@modelcontextprotocol/sdk": "1.32.3",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",

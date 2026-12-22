@@ -1,0 +1,11 @@
+{
+  "identifier": "probe-local",
+  "description": "Only the two bundled experimental webviews",
+  "windows": [
+    "pet",
+    "panel", "core", "task", "limits"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

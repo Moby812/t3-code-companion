@@ -40,10 +40,10 @@ test('native adapter uses only native endpoints, launches supervised and keeps r
    const args=m.payload;let result;
    if(m.tag==='server.probe')result={};
    if(m.tag==='server.getConfig')result={environment:{environmentId:'env',orchestrationProtocolVersion:2},providers:[provider]};
-   if(m.tag==='orchestration.getThreadProjection')result=projection;
+   if(m.tag==='orchestration.getThreadProjection')result=args.fields?{...projection,visibleTurnItems:[]}:projection;
    if(m.tag==='attachments.createUploadUrl')result={attachmentId:'image1',relativeUrl:'/api/attachments/upload/a.b',expiresAt:Date.now()+60000};
    if(m.tag==='orchestration.launchThread')result={threadId:args.threadId,projection:{...projection,thread:{...thread,id:args.threadId}}};
-   if(m.tag==='orchestration.dispatchCommand')result={sequence:3};
+   if(m.tag==='orchestration.dispatchCommand'){result={sequence:3};if(args.type==='runtime-request.respond'){const r=projection.runtimeRequests.find(x=>x.id===args.requestId);r.status='resolved';r.decision=args.decision;}}
    if(result===undefined)throw Error('Unexpected '+m.tag);
    queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({_tag:'Exit',requestId:m.id,exit:{_tag:'Success',value:result}})})));
   }
@@ -63,13 +63,13 @@ test('native adapter uses only native endpoints, launches supervised and keeps r
   const requestId='mock-image-id';
   const launch=await a.launchThread('test','p',{instanceId:'codex',model:'gpt-test',options:{reasoningEffort:'high'}},[img],requestId);
   assert.ok(launch.threadId);const launchPayload=sent.find(x=>x.tag==='orchestration.launchThread').payload;
-  assert.equal(launchPayload.runtimeMode,'approval-required');assert.equal(launchPayload.modelSelection.options.reasoningEffort,'high');assert.equal(launchPayload.initialMessage.attachments[0].id,'image1');
+  assert.equal(launchPayload.runtimeMode,'approval-required');assert.equal(launchPayload.reuseExistingThread,false);assert.equal(launchPayload.modelSelection.options.reasoningEffort,'high');assert.equal(launchPayload.initialMessage.attachments[0].id,'image1');
   await a.launchThread('test','p',{instanceId:'codex',model:'gpt-test',options:{reasoningEffort:'high'}},[img],requestId);
   assert.equal(sent.filter(x=>x.tag==='orchestration.launchThread').length,1);
   for(const mode of ['approval-required','auto-accept-edits','auto','full-access']){thread.runtimeMode=mode;await a.sendThread('t','next');const payload=sent.filter(x=>x.tag==='orchestration.dispatchCommand').at(-1).payload;assert.equal(payload.dispatchMode.type,'queue_after_active');assert.equal(payload.type,'message.dispatch');assert.equal(payload.threadId,'t');assert.equal(Object.hasOwn(payload,'runtimeMode'),false);assert.equal(thread.runtimeMode,mode);}
   assert.equal(sent.filter(x=>x.tag==='orchestration.dispatchCommand').length,4);
   const {rpcApprovals}=require('../dist-electron/shared/rpc-approval');
-  projection.runtimeRequests=[{id:'approval-fixture',kind:'command',status:'pending',responseCapability:{type:'live',providerSessionId:'fixture'}}];projection.visibleTurnItems=[{sourceThreadId:'t',visibility:'local',item:{id:'item',threadId:'t',runId:'run',status:'pending',type:'approval_request',requestKind:'command',requestId:'approval-fixture',prompt:'Get-Content fixture.txt'}}];
+  projection.runtimeRequests=[{id:'approval-fixture',kind:'command',status:'pending',responseCapability:{type:'live',providerSessionId:'fixture'}}];projection.visibleTurnItems=[{sourceThreadId:'t',visibility:'local',item:{id:'item',threadId:'t',runId:'run',status:'waiting',type:'approval_request',requestKind:'command',requestId:'approval-fixture',prompt:'Get-Content fixture.txt'}}];
   const c=rpcApprovals(projection)[0];assert.ok(c);const before=sent.filter(x=>x.tag==='orchestration.dispatchCommand').length;
   await assert.rejects(a.respondApproval(c,'acceptAlways',()=>true));await assert.rejects(a.respondApproval(c,'accept',()=>false));assert.equal(sent.filter(x=>x.tag==='orchestration.dispatchCommand').length,before);
   await a.respondApproval(c,'decline',()=>true);const answer=sent.filter(x=>x.tag==='orchestration.dispatchCommand').at(-1).payload;assert.equal(answer.type,'runtime-request.respond');assert.equal(answer.requestId,'approval-fixture');assert.equal(answer.decision,'decline');assert.equal(answer.threadId,'t');assert.equal(Object.hasOwn(answer,'runtimeMode'),false);

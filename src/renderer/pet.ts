@@ -6,7 +6,7 @@ import {quotaCountdown} from "../shared/quota-countdown";
 import {taskElapsed} from "../shared/task-elapsed";
 import "./pet.css";
 declare global{interface Window{cherepok:{ready():void;hover(entered:boolean):void;openTask(revision:number):Promise<void>;respondOffer(revision:number,accept:boolean):Promise<void>;respondApproval(revision:number,decision:ApprovalDecision):Promise<void>;onApproval(fn:(m:(PetApproval&{openRevision?:number})|null)=>void):()=>void;onOffer(fn:(m:ThreadSwitchOffer|null)=>void):()=>void;onQuota(fn:(m:PetQuota)=>void):()=>void;onTask(fn:(m:PetTask)=>void):()=>void;drag(x:number,y:number):void;click():void;menu():void;onFrame(fn:(m:PetFrame)=>void):()=>void;onAvatar(fn:(m:AvatarImage)=>void):()=>void}}}
-const surface = new URLSearchParams(location.search).get("surface");
+const surface = new URLSearchParams(location.search).get("surface")??((location.pathname.endsWith("/task.html")||location.pathname.endsWith("/approval-fixture.html"))?"task":location.pathname.endsWith("/limits.html")?"limits":null);
 if(surface==="task"){
  const card=document.createElement("button");card.type="button";card.className="task-card";
  const dot=document.createElement("i");dot.setAttribute("aria-hidden","true");const line=document.createElement("span");
@@ -28,7 +28,7 @@ if(surface==="task"){
  const decide=(decision:ApprovalDecision,e:MouseEvent)=>{if(!e.isTrusted||!activeApproval||activeApproval.busy)return;const rev=activeApproval.revision;aprYes.disabled=aprNo.disabled=true;void window.cherepok.respondApproval(rev,decision).catch(()=>{if(activeApproval?.revision===rev){aprTitle.textContent="Проверь запрос в T3";}});};
  aprYes.onclick=e=>decide("accept",e);aprNo.onclick=e=>decide("decline",e);
  aprOpen.onclick=()=>{const rev=activeApproval?.openRevision;if(typeof rev==="number")void window.cherepok.openTask(rev).catch(()=>{});};
- const stopApproval=window.cherepok.onApproval(value=>{activeApproval=value;visibility();if(!value)return;aprTitle.textContent=value.busy?"Отправляю ответ…":value.label;aprThread.textContent=value.threadTitle;aprThread.title=value.threadTitle;if(aprDetail.textContent!==value.detail){aprDetail.textContent=value.detail;aprDetail.scrollTop=0;}aprYes.disabled=aprNo.disabled=value.busy;aprOpen.hidden=typeof value.openRevision!=="number";});
+ const stopApproval=window.cherepok.onApproval(value=>{activeApproval=value;visibility();if(!value)return;aprTitle.textContent=value.busy?"Отправляю ответ…":value.error??value.label;aprTitle.title=value.error??value.label;aprThread.textContent=value.threadTitle;aprThread.title=value.threadTitle;if(aprDetail.textContent!==value.detail){aprDetail.textContent=value.detail;aprDetail.scrollTop=0;}aprYes.disabled=aprNo.disabled=value.busy;aprOpen.hidden=typeof value.openRevision!=="number";});
  const respond=(accept:boolean)=>{if(!activeOffer||Date.now()>=activeOffer.expiresAt)return;const r=activeOffer.revision;yes.disabled=no.disabled=true;void window.cherepok.respondOffer(r,accept).catch(()=>{});};
  yes.onclick=()=>respond(true);no.onclick=()=>respond(false);
  const stopOffer=window.cherepok.onOffer(value=>{activeOffer=value;visibility();if(!value)return;headline.textContent=value.waiting?"Другой тред ждёт ответа":"В другом треде идёт работа";name.textContent=value.title;name.title=value.title;project.textContent=value.project;project.hidden=!value.project;yes.disabled=no.disabled=false;});
@@ -55,6 +55,7 @@ if(surface==="task"){
   }
  });
  window.addEventListener("unload",()=>{stopClock();stop();stopOffer();stopApproval();},{once:true});
+ window.cherepok.ready();
 }else if(surface==="limits"){
  const card=document.createElement("section");card.className="quota-card";card.setAttribute("role","status");document.body.replaceChildren(card);
  let ticks:((now:number)=>void)[]=[];

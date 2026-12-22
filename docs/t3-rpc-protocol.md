@@ -19,7 +19,7 @@
 | `orchestration.subscribeThread`, `orchestration.getThreadProjection` | События и проекция выбранного треда (runs, messages, runtimeRequests, turnItems) |
 | `orchestration.searchThreads` | Поиск тредов |
 | `projects.ensureScratch` | Штатная рабочая область No project |
-| `orchestration.launchThread` | Создание задачи с действительной modelSelection/options, approval-required |
+| `orchestration.launchThread` | Создание задачи с действительной modelSelection/options, approval-required и reuseExistingThread:false; true допустимо только для уже созданного пустого треда, которого в сценарии «Новый тред» нет |
 | `orchestration.dispatchCommand` / `message.dispatch` | Продолжение существующего треда; если активен запуск, постановка сообщения в очередь |
 | `attachments.createUploadUrl`, `attachments.delete` | Временная загрузка изображения по локальному подписанному адресу и очистка неудачной загрузки |
 | `orchestration.dispatchCommand` / `runtime-request.respond` | Ответ пользователя на конкретный активный запрос разрешения |

@@ -7,7 +7,7 @@ export type PetQuota={title:string;rows:{label:string;left:number;resetAt:string
 export type ThreadSwitchTarget={id:string;projectId:string;title:string;link?:string};
 export type ThreadSwitchOffer={revision:number;title:string;project:string;waiting:boolean;expiresAt:number};
 export type ApprovalDecision="accept"|"decline";
-export type PetApproval={revision:number;threadTitle:string;label:string;detail:string;busy:boolean};
+export type PetApproval={revision:number;threadTitle:string;label:string;detail:string;busy:boolean;error?:string};
 export type PetTask={kind:"running"|"waiting"|"done"|"error"|"stopped";text:string;elapsedSince?:number;openRevision?:number};
 export type Connection="offline"|"connected"|"auth"|"working"|"waiting";
 export interface WindowState{pinned:boolean;accelerator:string;shortcutReady:boolean;connection:Connection}

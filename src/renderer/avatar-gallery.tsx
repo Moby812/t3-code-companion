@@ -38,7 +38,7 @@ function AnimationPreview({id}:{id:string}){
  },[item,pose,direction]);
  return <div className="flex min-w-0 items-center gap-3 rounded-xl border border-zinc-700 p-2 text-xs">
   <canvas ref={ref} width={96} height={104} className="h-[68px] w-[63px] shrink-0" aria-label="Предпросмотр анимации"/>
-  <div className="min-w-0"><p className="mb-1 truncate">{item?.label||"Предпросмотр"}</p>{error?<p>Не удалось загрузить спрайт-лист.</p>:<select className="field max-w-full" aria-label="Анимация аватара" value={direction===null?pose:"look-"+direction} onChange={e=>{const value=e.target.value;if(value.startsWith("look-")){setPose("idle");setDirection(Number(value.slice(5)));}else{setDirection(null);setPose(value as Pose);}}}>{(Object.keys(CLIPS) as Pose[]).map(p=><option key={p} value={p}>{poses[p]}</option>)}{item?.rows===11&&Array.from({length:16},(_,i)=><option key={i} value={"look-"+i}>Взгляд {i+1} / 16</option>)}</select>}</div>
+  <div className="min-w-0"><p className="mb-1 truncate">{item?.label||"Предпросмотр"}</p>{error?<p>Не удалось загрузить спрайт-лист.</p>:<select className="field max-w-full" aria-label="Анимация аватара" value={direction===null?pose:"look-"+direction} onChange={e=>{const value=e.target.value;if(value.startsWith("look-")){setPose("idle");setDirection(Number(value.slice(5)));}else{setDirection(null);setPose(value as Pose);}}}>{(Object.keys(CLIPS) as Pose[]).map(p=><option key={p} value={p}>{id==="owl"&&p==="jump"?"Мышцы (победа)":poses[p]}</option>)}{item?.rows===11&&Array.from({length:16},(_,i)=><option key={i} value={"look-"+i}>Взгляд {i+1} / 16</option>)}</select>}</div>
  </div>;
 }
 export function AvatarGallery({close}:{close:()=>void}){

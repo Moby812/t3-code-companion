@@ -80,7 +80,7 @@ export function createPet(onQuick:()=>void,onPanel:()=>void,onVisibility:()=>voi
  function react(next:Pose,ms=850){timed=next;until=Date.now()+ms;gen++;tick();}
  function paint(v:Connection){
   const before=connection;connection=v;
-  if(v==="connected"){wasConnected=true;if(before==="working")react("jump",selectedAvatarId==="paperclip"?880:620);}
+  if(v==="connected"){wasConnected=true;if(before==="working")react("jump",(selectedAvatarId==="paperclip"||selectedAvatarId==="owl")?880:620);}
   if((v==="offline"||v==="auth")&&before!==v&&wasConnected)react("error",1200);
   tick();
  }
