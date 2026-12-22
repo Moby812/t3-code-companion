@@ -95,7 +95,7 @@ pub fn platform_copy(window:WebviewWindow,text:String)->Result<(),String>{core(&
 #[tauri::command]
 pub fn platform_modal(window:WebviewWindow,state:State<'_,Platform>,active:bool)->Result<(),String>{core(&window)?;state.2.store(active,std::sync::atomic::Ordering::SeqCst);Ok(())}
 pub fn build_core(app:&mut tauri::App,fixture:bool)->Result<(),Box<dyn std::error::Error>>{
- let core_window=WebviewWindowBuilder::new(app,"core",WebviewUrl::App(if fixture{"tauri-fixture.html"}else{"tauri.html"}.into())).title("T3 Companion Tauri Experimental").inner_size(680.0,116.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).on_navigation(|u|(u.scheme()=="http"&&u.host_str()==Some("tauri.localhost")&&u.port().is_none())||(u.scheme()=="tauri"&&u.host_str()==Some("localhost"))).build()?;
+ let core_window=WebviewWindowBuilder::new(app,"core",WebviewUrl::App(if fixture{"tauri-fixture.html"}else{"tauri.html"}.into())).title("T3 Companion Tauri").inner_size(680.0,116.0).decorations(false).always_on_top(true).skip_taskbar(true).resizable(false).visible(false).on_navigation(|u|(u.scheme()=="http"&&u.host_str()==Some("tauri.localhost")&&u.port().is_none())||(u.scheme()=="tauri"&&u.host_str()==Some("localhost"))).build()?;
  let h=app.handle().clone();core_window.on_window_event(move|event|{if let tauri::WindowEvent::Focused(false)=event{let visible={let state=h.state::<Platform>();let x=state.0.lock();x.as_ref().is_ok_and(|p|p.visible&&(p.mode=="quick"||!p.pinned))};if visible&&!h.state::<Platform>().2.load(std::sync::atomic::Ordering::SeqCst)&&!h.state::<crate::Voice>().active(){let _=hide(&h);}}});
  Ok(())
 }
@@ -136,7 +136,7 @@ pub fn build_tray(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>>{
  let quit=MenuItem::with_id(app,"quit","Выход",true,None::<&str>)?;
  let separator=PredefinedMenuItem::separator(app)?;
  let menu=Menu::with_items(app,&[&status,&separator,&show,&pin,&reconnect,&pet,&avatars,&settings,&quit])?;
- let mut tray=TrayIconBuilder::with_id("companion-tray").tooltip("T3 Companion · Tauri experimental").menu(&menu).show_menu_on_left_click(false);
+ let mut tray=TrayIconBuilder::with_id("companion-tray").tooltip("T3 Companion · Tauri").menu(&menu).show_menu_on_left_click(false);
  if let Some(icon)=app.default_window_icon(){tray=tray.icon(icon.clone());}
  let _=tray.on_menu_event(|app,event|match event.id().as_ref(){
   "show"=>{let _=toggle(app);},
