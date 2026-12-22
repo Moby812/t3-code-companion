@@ -82,6 +82,73 @@ fn exercise(app: &AppHandle) {
 #[test]
 #[ignore = "opens native test windows and waits for the real idle timeout"]
 fn windows_panel_lifecycle() {
+    run_fixture(false, exercise);
+}
+
+#[test]
+#[ignore = "displays a synthetic task and avatar for CPU sampling on Windows"]
+fn windows_render_benchmark() {
+    run_fixture(true, |app| {
+        let pet = app.get_webview_window("pet").unwrap();
+        let core = app.get_webview_window("core").unwrap();
+        let monitor = pet.primary_monitor().unwrap().unwrap();
+        let work = monitor.work_area();
+        let scale = monitor.scale_factor();
+        pet.set_position(tauri::PhysicalPosition::new(
+            work.position.x + (150.0 * scale) as i32,
+            work.position.y + work.size.height as i32 - (175.0 * scale) as i32,
+        ))
+        .unwrap();
+        pet.show().unwrap();
+        pet_motion::context(app, "working", false, None, 1).unwrap();
+        overlay::overlay_update(
+            core.clone(),
+            app.state(),
+            overlay::OverlaySnapshot {
+                sequence: 1,
+                task: Some(
+                    json!({"kind":"running","text":"Тест CPU","elapsedSince":crate::epoch_ms()}),
+                ),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        wait_for(
+            || {
+                app.get_webview_window("task")
+                    .is_some_and(|w| w.is_visible().unwrap_or(false))
+            },
+            15,
+        );
+        println!("working");
+        std::thread::sleep(Duration::from_secs(52));
+        overlay::overlay_update(
+            core,
+            app.state(),
+            overlay::OverlaySnapshot {
+                sequence: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        pet_motion::context(app, "connected", false, None, 2).unwrap();
+        wait_for(
+            || {
+                app.get_webview_window("task")
+                    .is_some_and(|w| !w.is_visible().unwrap_or(true))
+            },
+            5,
+        );
+        println!("idle");
+        std::thread::sleep(Duration::from_secs(38));
+        pet.hide().unwrap();
+        pet_motion::hidden(app);
+        println!("hidden");
+        std::thread::sleep(Duration::from_secs(18));
+    });
+}
+
+fn run_fixture(start_hidden: bool, scenario: fn(&AppHandle)) {
     let app = tauri::Builder::default()
         .any_thread()
         .manage(crate::platform::Platform::default())
@@ -95,8 +162,13 @@ fn windows_panel_lifecycle() {
             pet_motion::pet_ready,
             platform_fixture_report
         ])
-        .setup(|app| {
+        .setup(move |app| {
             WebviewWindowBuilder::new(app, "pet", WebviewUrl::App("pet.html".into()))
+                .title("T3 Companion Tauri Pet")
+                .transparent(true)
+                .shadow(false)
+                .always_on_top(true)
+                .visible(!start_hidden)
                 .inner_size(119.0, 129.0)
                 .position(-32000.0, -32000.0)
                 .decorations(false)
@@ -111,7 +183,7 @@ fn windows_panel_lifecycle() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let result =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| exercise(&handle)));
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scenario(&handle)));
                 handle.exit(if result.is_ok() { 0 } else { 1 });
             });
             Ok(())

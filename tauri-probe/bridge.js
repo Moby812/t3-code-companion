@@ -4,12 +4,13 @@ const isPetFixture=location.pathname.endsWith("/pet-fixture.html");const isTask=
 const listen=window.__TAURI__.event.listen;
 // Install the subscription before asking Rust to send the latest snapshot.
 // A new WebView may take longer to load than the task or hover that opened it.
-const subscribed=isTask ? listen("companion-overlay",({payload})=>render(payload))
+const content=isTask ? listen("companion-overlay",({payload})=>render(payload))
   : isLimits ? listen("companion-quota",({payload})=>local.quota?.(payload))
   : Promise.all([
       listen("companion-avatar",({payload})=>local.avatar?.(payload)),
       listen("companion-pose",({payload})=>local.frame?.(payload))
     ]);
+const subscribed=Promise.all([content,listen("companion-suspend",()=>window.dispatchEvent(new Event("companion-suspend")))]);
 window.cherepok={
 ready:()=>{
  if(isTask||isLimits){

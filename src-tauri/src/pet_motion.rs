@@ -90,7 +90,10 @@ fn change(app:&AppHandle,f:impl FnOnce(&mut Motion)){
         state.changed.notify_one();
     };
 }
-pub fn hidden(app:&AppHandle){change(app,Motion::hidden);}
+pub fn hidden(app:&AppHandle){
+    change(app,Motion::hidden);
+    let _=app.emit_to("pet","companion-suspend",());
+}
 pub fn react(app:&AppHandle,pose:&'static str,duration:u64){change(app,|m|m.react(pose,duration,now()));}
 pub fn drag(app:&AppHandle,dx:f64){
     if dx.abs() <= 1.0 { return }

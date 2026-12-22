@@ -1,6 +1,6 @@
 {
   "name": "t3-code-companion",
-  "version": "2.1.0-dev.1",
+  "version": "2.1.0-dev.2",
   "private": true,
   "main": "dist-electron/main/index.js",
   "scripts": {

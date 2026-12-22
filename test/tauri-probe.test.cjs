@@ -18,7 +18,7 @@ for(const [page,event,command,register] of [
   let complete,listener,received;
   const calls=[];
   const ctx={location:{pathname:`/${page}.html`},window:{__TAURI__:{
-   event:{listen:(name,fn)=>{assert.equal(name,event);listener=fn;return new Promise(resolve=>{complete=resolve;});}},
+   event:{listen:(name,fn)=>{if(name==="companion-suspend")return Promise.resolve();assert.equal(name,event);listener=fn;return new Promise(resolve=>{complete=resolve;});}},
    core:{invoke:async name=>{calls.push(name);listener({payload:page==="task"?{sequence:2,task:"current"}:"current"});}}
   }},console};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../tauri-probe/bridge.js"),"utf8"),ctx);

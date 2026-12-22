@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::Notify;
 use tokio::time::{timeout_at, Instant};
 
@@ -107,8 +107,8 @@ impl Panel {
                         idle.deadline = None;
                         continue;
                     }
-                    if w.is_visible().unwrap_or(false) {
-                        let _ = w.hide();
+                    if w.is_visible().unwrap_or(false) && w.hide().is_ok() {
+                        let _ = w.emit_to(label, "companion-suspend", ());
                     }
                 }
                 _ => {}

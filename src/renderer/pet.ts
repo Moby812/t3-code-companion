@@ -1,4 +1,4 @@
-import {ATLAS,cell,type PetFrame} from "../shared/pet-animation";
+import {ATLAS,cell,nextFrameDelay,type PetFrame} from "../shared/pet-animation";
 import {avatarSources} from "./avatar-sources";
 import type {AvatarImage} from "../shared/avatar-library";
 import type {PetQuota,PetTask,ThreadSwitchOffer,PetApproval,ApprovalDecision} from "../shared/contracts";
@@ -6,6 +6,31 @@ import {quotaCountdown} from "../shared/quota-countdown";
 import {taskElapsed} from "../shared/task-elapsed";
 import "./pet.css";
 declare global{interface Window{cherepok:{ready():void;hover(entered:boolean):void;openTask(revision:number):Promise<void>;respondOffer(revision:number,accept:boolean):Promise<void>;respondApproval(revision:number,decision:ApprovalDecision):Promise<void>;onApproval(fn:(m:(PetApproval&{openRevision?:number})|null)=>void):()=>void;onOffer(fn:(m:ThreadSwitchOffer|null)=>void):()=>void;onQuota(fn:(m:PetQuota)=>void):()=>void;onTask(fn:(m:PetTask)=>void):()=>void;drag(x:number,y:number):void;click():void;menu():void;onFrame(fn:(m:PetFrame)=>void):()=>void;onAvatar(fn:(m:AvatarImage)=>void):()=>void}}}
+// A hidden native window can still have a visible document in WebView2.
+// The next native snapshot resumes rendering with the current time.
+function renderClock(paint:()=>number|undefined){
+ let timer:number|undefined, suspended=false;
+ const cancel=()=>{
+  if(timer!==undefined)window.clearTimeout(timer);
+  timer=undefined;
+ };
+ const redraw=()=>{
+  cancel();
+  if(document.hidden||suspended)return;
+  const delay=paint();
+  if(delay!==undefined)timer=window.setTimeout(redraw,Math.max(1,delay));
+ };
+ const suspend=()=>{suspended=true;cancel();};
+ document.addEventListener("visibilitychange",redraw);
+ window.addEventListener("companion-suspend",suspend);
+ window.addEventListener("unload",()=>{
+  suspend();
+  document.removeEventListener("visibilitychange",redraw);
+  window.removeEventListener("companion-suspend",suspend);
+ },{once:true});
+ return {redraw,refresh:()=>{suspended=false;redraw();}};
+}
+
 const surface = new URLSearchParams(location.search).get("surface")??((location.pathname.endsWith("/task.html")||location.pathname.endsWith("/approval-fixture.html"))?"task":location.pathname.endsWith("/limits.html")?"limits":null);
 if(surface==="task"){
  const card=document.createElement("button");card.type="button";card.className="task-card";
@@ -24,7 +49,11 @@ if(surface==="task"){
  aprYes.type=aprNo.type=aprOpen.type="button";aprYes.textContent="Разрешить один раз";aprNo.textContent="Отклонить";aprOpen.textContent="В T3 ↗";aprOpen.className="approval-open";
  aprActions.append(aprYes,aprNo,aprOpen);approval.append(aprTitle,aprThread,aprDetail,aprActions);document.body.replaceChildren(card,offer,approval);
  let activeApproval:(PetApproval&{openRevision?:number})|null=null,activeOffer:ThreadSwitchOffer|null=null;
- const visibility=()=>{approval.hidden=!activeApproval;offer.hidden=!!activeApproval||!activeOffer;card.hidden=!!activeApproval||!!activeOffer;};
+ const visibility=()=>{
+  approval.hidden=!activeApproval;offer.hidden=!!activeApproval||!activeOffer;
+  const hidden=!!activeApproval||!!activeOffer;
+  if(card.hidden!==hidden){card.hidden=hidden;clock.redraw();}
+ };
  const decide=(decision:ApprovalDecision,e:MouseEvent)=>{if(!e.isTrusted||!activeApproval||activeApproval.busy)return;const rev=activeApproval.revision;aprYes.disabled=aprNo.disabled=true;void window.cherepok.respondApproval(rev,decision).catch(()=>{if(activeApproval?.revision===rev){aprTitle.textContent="Проверь запрос в T3";}});};
  aprYes.onclick=e=>decide("accept",e);aprNo.onclick=e=>decide("decline",e);
  aprOpen.onclick=()=>{const rev=activeApproval?.openRevision;if(typeof rev==="number")void window.cherepok.openTask(rev).catch(()=>{});};
@@ -40,27 +69,35 @@ if(surface==="task"){
    if(openRevision===revision)line.textContent="Не удалось открыть T3 Code";
   });
  });
- let clock:number|undefined;
- const stopClock=()=>{if(clock!==undefined){window.clearInterval(clock);clock=undefined;}};
+ let running:{since:number;text:string}|undefined;
+ const clock=renderClock(()=>{
+  if(card.hidden||!running)return;
+  const now=Date.now();
+  const text=running.text+" · "+taskElapsed(running.since,now);
+  if(line.textContent!==text)line.textContent=text;
+  return 1000-Math.max(0,now-running.since)%1000;
+ });
  const stop=window.cherepok.onTask(task=>{
-  stopClock();card.dataset.kind=task.kind;line.textContent=task.text;
+  if(card.dataset.kind!==task.kind)card.dataset.kind=task.kind;
   openRevision=task.openRevision;const clickable=typeof openRevision==="number";
   card.disabled=!clickable;arrow.hidden=!clickable;
   card.title=clickable?"Открыть этот тред в T3 Code":"";
   card.setAttribute("role",clickable?"button":"status");
   const since=task.elapsedSince;
-  if(task.kind==="running"&&typeof since==="number"&&Number.isFinite(since)){
-   const tick=()=>{const text=task.text+" · "+taskElapsed(since,Date.now());if(line.textContent!==text)line.textContent=text;};
-   tick();clock=window.setInterval(tick,250);
-  }
+  running=task.kind==="running"&&typeof since==="number"&&Number.isFinite(since)?{since,text:task.text}:undefined;
+  if(!running&&line.textContent!==task.text)line.textContent=task.text;
+  clock.refresh();
  });
- window.addEventListener("unload",()=>{stopClock();stop();stopOffer();stopApproval();},{once:true});
+ window.addEventListener("unload",()=>{stop();stopOffer();stopApproval();},{once:true});
  window.cherepok.ready();
 }else if(surface==="limits"){
  const card=document.createElement("section");card.className="quota-card";card.setAttribute("role","status");document.body.replaceChildren(card);
- let ticks:((now:number)=>void)[]=[];
- const update=()=>{const now=Date.now();for(const tick of ticks)tick(now);};
- const clock=window.setInterval(update,1000);
+ let ticks:((now:number)=>boolean)[]=[];
+ const clock=renderClock(()=>{
+  const now=Date.now();
+  ticks=ticks.filter(tick=>tick(now));
+  return ticks.length?1000:undefined;
+ });
  const stop=window.cherepok.onQuota(q=>{
   ticks=[];
   const heading=document.createElement("strong");heading.textContent=q.title;card.replaceChildren(heading);
@@ -75,17 +112,22 @@ if(surface==="task"){
    const marker=document.createElement("i");marker.className="quota-time-marker";marker.setAttribute("aria-hidden","true");track.append(bar,marker);
    ticks.push(now=>{
     const t=quotaCountdown(row.resetAt,row.minutes,now);
-    amount.textContent=label+": "+(t.expired?"—":row.left+"% осталось");
-    reset.textContent=t.label;
+    const text=label+": "+(t.expired?"—":row.left+"% осталось");
+    if(amount.textContent!==text)amount.textContent=text;
+    if(reset.textContent!==t.label)reset.textContent=t.label;
     bar.hidden=t.expired;marker.hidden=t.timeLeftPercent===null||t.expired;
-    if(t.timeLeftPercent!==null)marker.style.left=Math.max(0.5,Math.min(99.5,t.timeLeftPercent))+"%";
+    if(!marker.hidden&&t.timeLeftPercent!==null){
+     const left=Math.max(0.5,Math.min(99.5,t.timeLeftPercent)).toFixed(1)+"%";
+     if(marker.style.left!==left)marker.style.left=left;
+    }
+    return !t.expired&&row.resetAt!==null&&Number.isFinite(Date.parse(row.resetAt));
    });
    line.append(head,track);card.append(line);
   }
   if(q.note){const note=document.createElement("small");note.textContent=q.note;card.append(note);}
-  update();
+  clock.refresh();
  });
- window.addEventListener("unload",()=>{clearInterval(clock);stop();},{once:true});
+ window.addEventListener("unload",stop,{once:true});
  window.cherepok.ready();
 }else{
 const canvas=document.querySelector("canvas")!;
@@ -94,17 +136,36 @@ canvas.addEventListener("pointerleave",()=>window.cherepok.hover(false));
 const ctx=canvas.getContext("2d",{alpha:true})!;
 let atlas=new Image(), rows:9|11=11, pending=0, avatarId=""; // The main process supplies the selected preset before the first frame.
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-let state:PetFrame={pose:"idle",direction:null,generation:0}, start=performance.now(), prev="", tick=0;
-const off=window.cherepok.onFrame(m=>{if(m.generation!==state.generation)start=performance.now();state=m;});
-const stopAvatar=window.cherepok.onAvatar(item=>{const src=item.image||avatarSources[item.id];if(!src)return;const serial=++pending;const img=new Image();img.onload=()=>{if(serial!==pending)return;atlas=img;rows=item.rows;avatarId=item.id;canvas.setAttribute("aria-label","Анимированный аватар: "+item.label);prev="";};img.src=src;});
-function draw(){
+let state:PetFrame={pose:"idle",direction:null,generation:0}, start=performance.now(), prev="";
+const clock=renderClock(()=>{
  if(atlas.complete&&atlas.naturalWidth===ATLAS.width&&atlas.naturalHeight===rows*ATLAS.cellH){
   const effective=rows===9?{...state,direction:null}:state;
-  const pos=cell(effective,performance.now()-start,reduced.matches,avatarId), row=pos.row,col=rows===9&&reduced.matches?0:pos.col,next=row+":"+col;
+  const elapsed=performance.now()-start;
+  const pos=cell(effective,elapsed,reduced.matches,avatarId), row=pos.row,col=rows===9&&reduced.matches?0:pos.col,next=row+":"+col;
   if(prev!==next){prev=next;ctx.clearRect(0,0,ATLAS.cellW,ATLAS.cellH);ctx.drawImage(atlas,col*ATLAS.cellW,row*ATLAS.cellH,ATLAS.cellW,ATLAS.cellH,0,0,ATLAS.cellW,ATLAS.cellH);}
+  return nextFrameDelay(effective,elapsed,reduced.matches,avatarId);
  }
- tick=requestAnimationFrame(draw);
-}
+});
+reduced.addEventListener("change",clock.redraw);
+const off=window.cherepok.onFrame(m=>{
+ if(m.generation!==state.generation)start=performance.now();
+ state=m;
+ clock.refresh();
+});
+const stopAvatar=window.cherepok.onAvatar(item=>{
+ const src=item.image||avatarSources[item.id];
+ if(!src)return;
+ const serial=++pending;
+ const img=new Image();
+ img.onload=()=>{
+  if(serial!==pending)return;
+  atlas=img;rows=item.rows;avatarId=item.id;
+  canvas.setAttribute("aria-label","Анимированный аватар: "+item.label);
+  prev="";
+  clock.redraw();
+ };
+ img.src=src;
+});
 let down:{id:number;x:number;y:number;lastX:number;lastY:number;drag:boolean}|undefined;
 canvas.addEventListener("pointerdown",e=>{window.cherepok.hover(false);if(e.button!==0)return;down={id:e.pointerId,x:e.screenX,y:e.screenY,lastX:e.screenX,lastY:e.screenY,drag:false};canvas.setPointerCapture(e.pointerId);e.preventDefault();});
 canvas.addEventListener("pointermove",e=>{
@@ -115,6 +176,6 @@ canvas.addEventListener("pointermove",e=>{
 canvas.addEventListener("pointerup",e=>{if(!down||down.id!==e.pointerId)return;const drag=down.drag;down=undefined;if(!drag)window.cherepok.click();});
 canvas.addEventListener("pointercancel",()=>{down=undefined;});
 canvas.addEventListener("contextmenu",e=>{e.preventDefault();window.cherepok.menu();});
-window.addEventListener("unload",()=>{off();stopAvatar();cancelAnimationFrame(tick);},{once:true});
-window.cherepok.ready();draw();
+window.addEventListener("unload",()=>{off();stopAvatar();reduced.removeEventListener("change",clock.redraw);},{once:true});
+window.cherepok.ready();
 }

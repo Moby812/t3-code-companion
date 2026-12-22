@@ -3211,7 +3211,7 @@ dependencies = [
 
 [[package]]
 name = "t3-companion-tauri-probe"
-version = "2.1.0-dev.1"
+version = "2.1.0-dev.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
