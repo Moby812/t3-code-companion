@@ -86,6 +86,7 @@ if(surface==="task"){
   update();
  });
  window.addEventListener("unload",()=>{clearInterval(clock);stop();},{once:true});
+ window.cherepok.ready();
 }else{
 const canvas=document.querySelector("canvas")!;
 canvas.addEventListener("pointerenter",()=>window.cherepok.hover(true));

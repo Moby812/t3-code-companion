@@ -1,4 +1,6 @@
-# T3 Companion 2.0 · Windows x64
+# T3 Companion 2.1 · Тестовая сборка для Windows x64
+
+Перед запуском закрой версию 2.0 через трей. Обе версии Tauri используют один профиль.
 
 1. Установи [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), если его ещё нет в системе. Запусти T3 Code на этом компьютере и настрой провайдера.
 2. Распакуй архив целиком. Папка `voice-runtime` должна лежать рядом с `T3 Companion Tauri.exe` для локального распознавания речи.
@@ -9,4 +11,4 @@
 
 Положение аватара между запусками не сохраняется. Запросы разрешений отображаются над аватаром без системного уведомления Windows. Не публикуй профиль, коды и ссылки подключения.
 
-[Полное руководство и сборка из исходников](https://github.com/Moby812/t3-code-companion/blob/2.0/README.md)
+[Полное руководство и сборка из исходников](https://github.com/Moby812/t3-code-companion/blob/2.1/README.md)
