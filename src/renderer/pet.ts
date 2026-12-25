@@ -31,7 +31,7 @@ function renderClock(paint:()=>number|undefined){
  return {redraw,refresh:()=>{suspended=false;redraw();}};
 }
 
-const surface = new URLSearchParams(location.search).get("surface")??((location.pathname.endsWith("/task.html")||location.pathname.endsWith("/approval-fixture.html"))?"task":location.pathname.endsWith("/limits.html")?"limits":null);
+const surface = new URLSearchParams(location.search).get("surface")??((location.pathname.endsWith("/task.html")||location.pathname.endsWith("/approval-fixture.html"))?"task":(location.pathname.endsWith("/limits.html")||location.pathname.endsWith("/limits-fixture.html"))?"limits":null);
 if(surface==="task"){
  const card=document.createElement("button");card.type="button";card.className="task-card";
  const dot=document.createElement("i");dot.setAttribute("aria-hidden","true");const line=document.createElement("span");

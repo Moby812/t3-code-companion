@@ -86,6 +86,124 @@ fn windows_panel_lifecycle() {
 }
 
 #[test]
+#[ignore = "verifies native overlay resize transitions across task, offer, approval and limits"]
+fn windows_overlay_sizing() {
+    run_fixture(false, |app| {
+        let pet = app.get_webview_window("pet").unwrap();
+        let core = app.get_webview_window("core").unwrap();
+        let monitor = pet.current_monitor().unwrap().unwrap();
+        let work = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let expected_size = |w: f64, h: f64| {
+            tauri::PhysicalSize::new(
+                (w * scale).round().max(1.0) as u32,
+                (h * scale).round().max(1.0) as u32,
+            )
+        };
+        let check_bounds = |label: &str, w: f64, h: f64| {
+            let want = expected_size(w, h);
+            wait_for(
+                || {
+                    app.get_webview_window(label).is_some_and(|win| {
+                        win.is_visible().unwrap_or(false) && win.inner_size().ok() == Some(want)
+                    })
+                },
+                15,
+            );
+            let win = app.get_webview_window(label).unwrap();
+            let pos = win.outer_position().unwrap();
+            let size = win.outer_size().unwrap();
+            assert!(pos.x >= work.position.x && pos.y >= work.position.y);
+            assert!(pos.x + size.width as i32 <= work.position.x + work.size.width as i32);
+            assert!(pos.y + size.height as i32 <= work.position.y + work.size.height as i32);
+        };
+        let (tw, th) = overlay::overlay_dimensions(false, false, work.size.width, work.size.height, scale);
+        overlay::overlay_update(
+            core.clone(),
+            app.state(),
+            overlay::OverlaySnapshot {
+                sequence: 1,
+                task: Some(json!({"kind":"waiting","text":"Ждёт ответа или подтверждения","openRevision":1})),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        check_bounds("task", tw, th);
+
+        let (ow, oh) = overlay::overlay_dimensions(false, true, work.size.width, work.size.height, scale);
+        overlay::overlay_update(
+            core.clone(),
+            app.state(),
+            overlay::OverlaySnapshot {
+                sequence: 2,
+                task: Some(json!({"kind":"running","text":"Работает"})),
+                offer: Some(json!({"revision":1,"waiting":false,"title":"чем отличаются реализации? https://github.com/Moby812/t3-code-companion","project":"No project","expiresAt":crate::epoch_ms()+60000})),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        check_bounds("task", ow, oh);
+
+        let (aw, ah) = overlay::overlay_dimensions(true, true, work.size.width, work.size.height, scale);
+        overlay::overlay_update(
+            core.clone(),
+            app.state(),
+            overlay::OverlaySnapshot {
+                sequence: 3,
+                approval: Some(json!({"revision":1,"threadTitle":"Длинный тред","label":"Выполнение команды","detail":"Get-Content test.txt","busy":false,"openRevision":2})),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        check_bounds("task", aw, ah);
+
+        overlay::overlay_update(
+            core.clone(),
+            app.state(),
+            overlay::OverlaySnapshot {
+                sequence: 4,
+                task: Some(json!({"kind":"done","text":"Задача завершена"})),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        check_bounds("task", tw, th);
+
+        quota::quota_hover(pet.clone(), app.clone(), app.state(), true).unwrap();
+        let (lw0, lh0) = quota::quota_dimensions(0, true, work.size.width, work.size.height, scale);
+        quota::quota_publish(
+            core.clone(),
+            app.state(),
+            1,
+            json!({"title":"Лимиты T3 Code","rows":[],"note":"Для этого порта нет подтверждённого источника лимитов."}),
+        )
+        .unwrap();
+        check_bounds("limits", lw0, lh0);
+
+        let (lw2, lh2) = quota::quota_dimensions(2, false, work.size.width, work.size.height, scale);
+        quota::quota_publish(
+            core.clone(),
+            app.state(),
+            1,
+            json!({"title":"VeryLongProviderName · Лимиты","rows":[{"label":"session","left":90,"resetAt":null},{"label":"weekly","left":70,"resetAt":null}]}),
+        )
+        .unwrap();
+        check_bounds("limits", lw2, lh2);
+
+        let (lw2n, lh2n) = quota::quota_dimensions(2, true, work.size.width, work.size.height, scale);
+        quota::quota_publish(
+            core,
+            app.state(),
+            1,
+            json!({"title":"VeryLongProviderName · Лимиты","rows":[{"label":"session","left":90,"resetAt":null},{"label":"weekly","left":70,"resetAt":null}],"note":"Обновлено 5 мин назад"}),
+        )
+        .unwrap();
+        check_bounds("limits", lw2n, lh2n);
+        println!("overlay sizing transitions passed");
+    });
+}
+
+#[test]
 #[ignore = "displays a synthetic task and avatar for CPU sampling on Windows"]
 fn windows_render_benchmark() {
     run_fixture(true, |app| {

@@ -13,6 +13,8 @@ fs.writeFileSync(path.join(out,'task.html'),pet);
 fs.writeFileSync(path.join(out,'approval-fixture.html'),pet.replace('<script src="./bridge.js"></script>','<script src="./approval-layout-fixture.js"></script>'));
 fs.copyFileSync(path.join(root,'tauri-probe','approval-layout-fixture.js'),path.join(out,'approval-layout-fixture.js'));
 fs.writeFileSync(path.join(out,'limits.html'),pet);
+fs.writeFileSync(path.join(out,'limits-fixture.html'),pet.replace('<script src="./bridge.js"></script>','<script src="./limits-layout-fixture.js"></script>'));
+fs.copyFileSync(path.join(root,'tauri-probe','limits-layout-fixture.js'),path.join(out,'limits-layout-fixture.js'));
 fs.copyFileSync(path.join(root,'dist','tauri.html'),path.join(out,'tauri.html'));
 fs.copyFileSync(path.join(root,'dist','tauri-fixture.html'),path.join(out,'tauri-fixture.html'));
 for(const n of ['bridge.js','voice.html','voice.js','voice.css'])fs.copyFileSync(path.join(root,'tauri-probe',n),path.join(out,n));

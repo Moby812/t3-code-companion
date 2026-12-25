@@ -1,10 +1,35 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 use tokio::sync::Notify;
 use tokio::time::{timeout_at, Instant};
 
 const RETAIN_HIDDEN: Duration = Duration::from_secs(60);
+
+/// Place and size borderless windows in physical pixels on the target monitor.
+/// Moving before resizing avoids scaling LogicalSize against the previous monitor's DPI.
+pub(crate) fn set_physical_bounds(
+    w: &WebviewWindow,
+    pos: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+) -> Result<(), String> {
+    if w.outer_position().ok() != Some(pos) {
+        w.set_position(pos).map_err(|e| e.to_string())?;
+    }
+    if w.inner_size().ok() != Some(size) {
+        w.set_size(size).map_err(|e| e.to_string())?;
+    }
+    if w.outer_position().ok() != Some(pos) {
+        w.set_position(pos).map_err(|e| e.to_string())?;
+    }
+    if w.inner_size().ok() != Some(size) {
+        w.set_size(size).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 
 /// One worker per optional WebView. Notifications coalesce. The owner keeps
 /// the actual snapshot, including changes made while WebView2 is starting.
@@ -76,7 +101,7 @@ impl Panel {
                         WebviewUrl::App(format!("{label}.html").into()),
                     )
                     .title(title)
-                    .inner_size(250.0, 48.0)
+                    .inner_size(280.0, 48.0)
                     .decorations(false)
                     .transparent(true)
                     .shadow(false)
