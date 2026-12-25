@@ -240,9 +240,9 @@ function App(){
  return <main className="layout flex h-screen flex-col overflow-hidden rounded-xl border border-zinc-700/60 bg-zinc-900/95 text-zinc-100">
  <header className="drag flex h-9 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-3 text-xs">
   <div className="no-drag flex min-w-0 items-center gap-1.5">
-   <button className="tool truncate" onClick={reset}>＋ Новый тред</button>
-   <button className="tool" onClick={()=>{setAvatarGallery(false);setSettings(null);setPicker(!picker);}}>⌕ Треды</button>
-   {thread&&!expanded&&<button className="tool truncate" aria-label="Развернуть тред" onClick={()=>setExpanded(true)}>{thread.title} ▾</button>}
+   <button className="tool shrink-0" onClick={reset}>＋ Новый тред</button>
+   <button className="tool shrink-0" onClick={()=>{setAvatarGallery(false);setSettings(null);setPicker(!picker);}}>⌕ Треды</button>
+   {thread&&!expanded&&<button className="tool min-w-0 truncate" aria-label="Развернуть тред" onClick={()=>setExpanded(true)}>{thread.title} ▾</button>}
   </div>
   <div className="no-drag flex shrink-0 items-center gap-1">
    <button className="tool" role="status" onClick={openSettings}><span className={"mr-1 inline-block h-2 w-2 rounded-full "+(ready?"bg-emerald-400":state.connection==="auth"?"bg-amber-400":"bg-zinc-500")}/>{statusText[state.connection]}</button>
@@ -262,7 +262,7 @@ function App(){
     <strong>Подключение RPC</strong>
     <div>{eventState==="live"?"Подписка активна":eventState==="unpaired"?"Нужна авторизация RPC":eventState==="connecting"?"Подключение…":"Резервная проверка раз в минуту"}</div>
     <div className="text-xs text-zinc-400">Вставь одноразовую ссылку штатного подключения T3 (не MCP-код). Запрашиваются только чтение и управление тредами; подтверждения задач остаются включены.</div>
-    <div className="flex gap-2"><input type="password" aria-label="Ссылка RPC" autoComplete="off" value={eventCode} onChange={e=>setEventCode(e.target.value)}/><button className="tool" disabled={pairing||!eventCode.trim()} onClick={()=>{setPairing(true);void api.pairEvents(eventCode).then(()=>{setEventCode("");setEventState("connecting");void api.getSettings().then(setSettings);setMessage("RPC подключается.");void connect();}).catch(err).finally(()=>setPairing(false));}}>Подключить</button></div>
+    <div className="flex min-w-0 gap-2"><input type="password" aria-label="Ссылка RPC" className="min-w-0 flex-1" autoComplete="off" value={eventCode} onChange={e=>setEventCode(e.target.value)}/><button className="tool shrink-0" disabled={pairing||!eventCode.trim()} onClick={()=>{setPairing(true);void api.pairEvents(eventCode).then(()=>{setEventCode("");setEventState("connecting");void api.getSettings().then(setSettings);setMessage("RPC подключается.");void connect();}).catch(err).finally(()=>setPairing(false));}}>Подключить</button></div>
    </div>:<>
    <label className="setting">Bearer-токен (вместо OAuth)<input aria-label="Bearer-токен" autoComplete="off" type="password" placeholder="Пусто: оставить как есть" value={token} onChange={e=>setToken(e.target.value)}/></label>
   <label className="flex gap-2 text-zinc-400"><input type="checkbox" checked={clearToken} onChange={e=>setClearToken(e.target.checked)}/>Удалить ручной токен при сохранении</label></>}
@@ -282,10 +282,10 @@ function App(){
   {items.map((item,i)=><Message key={s(item.itemId)||i} item={item}/>)}<div ref={tail}/>
  </section>}
  <div className="shrink-0 px-3 py-1.5">
-  {!thread&&(projects.length>0||models.length>0||!!model||!!reasoning)&&<div className="mb-1 flex gap-1.5 text-xs">
-   {projects.length>0&&<select aria-label="Проект" className="field max-w-56" value={effectiveProjectId} onChange={e=>{setProject(e.target.value);setReasoning("");}}><option value="">No project</option>{projects.filter(p=>!isNoProject(p)).map(p=><option key={s(p.id)} value={s(p.id)}>{s(p.title)||s(p.id)}</option>)}</select>}
-   {(models.length>0||!!model)&&<select aria-label="Агент и модель" className="field max-w-56" value={model&&models.some(m=>modelKey(m)===model)?model:model?"__unavailable":""} onChange={e=>{setModel(e.target.value);setReasoning("");}}><option value="">{effectiveProjectId?"Модель проекта по умолчанию":"Выбери агента и модель"}</option>{model&&!models.some(m=>modelKey(m)===model)&&<option value="__unavailable" disabled>Сохранённая модель недоступна</option>}{models.map(m=><option key={modelKey(m)} value={modelKey(m)}>{m.label}</option>)}</select>}
-   {(levels.length>0||!!reasoning)&&<select aria-label="Глубина рассуждений" title="Глубина рассуждений" className="field max-w-48" value={reasoning&&levels.includes(reasoning)?reasoning:reasoning?"__unavailable":""} onChange={e=>setReasoning(e.target.value)}>
+  {!thread&&(projects.length>0||models.length>0||!!model||!!reasoning)&&<div className="mb-1 flex min-w-0 gap-1.5 text-xs">
+   {projects.length>0&&<select aria-label="Проект" className="field min-w-0 max-w-56" value={effectiveProjectId} onChange={e=>{setProject(e.target.value);setReasoning("");}}><option value="">No project</option>{projects.filter(p=>!isNoProject(p)).map(p=><option key={s(p.id)} value={s(p.id)}>{s(p.title)||s(p.id)}</option>)}</select>}
+   {(models.length>0||!!model)&&<select aria-label="Агент и модель" className="field min-w-0 max-w-56" value={model&&models.some(m=>modelKey(m)===model)?model:model?"__unavailable":""} onChange={e=>{setModel(e.target.value);setReasoning("");}}><option value="">{effectiveProjectId?"Модель проекта по умолчанию":"Выбери агента и модель"}</option>{model&&!models.some(m=>modelKey(m)===model)&&<option value="__unavailable" disabled>Сохранённая модель недоступна</option>}{models.map(m=><option key={modelKey(m)} value={modelKey(m)}>{m.label}</option>)}</select>}
+   {(levels.length>0||!!reasoning)&&<select aria-label="Глубина рассуждений" title="Глубина рассуждений" className="field min-w-0 max-w-48" value={reasoning&&levels.includes(reasoning)?reasoning:reasoning?"__unavailable":""} onChange={e=>setReasoning(e.target.value)}>
     <option value="">Глубина: по умолчанию</option>
     {reasoning&&!levels.includes(reasoning)&&<option value="__unavailable" disabled>Уровень недоступен</option>}
     {levels.map(value=><option key={value} value={value}>{levelLabel(value)}</option>)}

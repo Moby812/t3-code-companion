@@ -1,6 +1,6 @@
 use serde_json::{Value,json};
 use std::sync::Mutex;
-use tauri::{AppHandle,Emitter,Manager,PhysicalPosition,LogicalSize,State,WebviewWindow};
+use tauri::{AppHandle,Emitter,Manager,PhysicalPosition,PhysicalSize,State,WebviewWindow};
 #[derive(Default)]
 pub struct Quota {
     hover: Mutex<Hover>,
@@ -55,14 +55,33 @@ pub fn quota_publish(window:WebviewWindow,state:State<'_,Quota>,generation:u64,v
  state.panel.refresh();
  Ok(())
 }
+pub(crate) fn quota_dimensions(
+ row_count:usize,
+ has_note:bool,
+ work_width:u32,
+ work_height:u32,
+ scale:f64,
+)->(f64,f64){
+ let safe_scale=if scale.is_finite()&&scale>0.0{scale}else{1.0};
+ let max_w=(work_width as f64/safe_scale).max(1.0);
+ let max_h=(work_height as f64/safe_scale).max(1.0);
+ let base_h=if row_count>1{126.0_f64}else if row_count==1{80.0}else{82.0};
+ let note_h=if row_count>0&&has_note{22.0}else{0.0};
+ (290.0_f64.min(max_w),(base_h+note_h).min(max_h))
+}
 fn render(w:&WebviewWindow,pet:&WebviewWindow,value:Value)->Result<(),String>{
  let rows=value["rows"].as_array().ok_or("Invalid quota")?;
+ let has_note=value["note"].as_str().is_some_and(|s|!s.trim().is_empty());
  let m=pet.current_monitor().map_err(|e|e.to_string())?.ok_or("No monitor")?;let work=m.work_area();let scale=m.scale_factor();
- let width=290.0_f64;let height=if rows.len()>1{126.0_f64}else if rows.len()==1{79.0}else{70.0};
- let pos=pet.outer_position().map_err(|e|e.to_string())?;let size=pet.outer_size().map_err(|e|e.to_string())?;let wi=(width*scale).round() as i32;let he=(height*scale).round() as i32;let gap=(7.0*scale).round() as i32;
+ let (width,height)=quota_dimensions(rows.len(),has_note,work.size.width,work.size.height,scale);
+ let pos=pet.outer_position().map_err(|e|e.to_string())?;let size=pet.outer_size().map_err(|e|e.to_string())?;let wi=(width*scale).round().max(1.0) as i32;let he=(height*scale).round().max(1.0) as i32;let gap=(7.0*scale).round() as i32;
  let anchor=w.app_handle().get_webview_window("task").filter(|t|t.is_visible().unwrap_or(false)).and_then(|t|t.outer_position().ok()).map(|p|p.y.min(pos.y)).unwrap_or(pos.y);
  let y=if anchor-he-gap>=work.position.y{anchor-he-gap}else{pos.y+size.height as i32+gap};
- w.set_size(LogicalSize::new(width,height)).map_err(|e|e.to_string())?;w.set_position(PhysicalPosition::new((pos.x+size.width as i32/2-wi/2).clamp(work.position.x,work.position.x+(work.size.width as i32-wi).max(0)),y.clamp(work.position.y,work.position.y+(work.size.height as i32-he).max(0)))).map_err(|e|e.to_string())?;
+ crate::panel::set_physical_bounds(
+  w,
+  PhysicalPosition::new((pos.x+size.width as i32/2-wi/2).clamp(work.position.x,work.position.x+(work.size.width as i32-wi).max(0)),y.clamp(work.position.y,work.position.y+(work.size.height as i32-he).max(0))),
+  PhysicalSize::new(wi as u32,he as u32),
+ )?;
  w.emit_to("limits","companion-quota",value).map_err(|e|e.to_string())?;w.show().map_err(|e|e.to_string())?;w.set_always_on_top(true).map_err(|e|e.to_string())
 }
 pub fn dismiss(app:&AppHandle){
@@ -71,4 +90,5 @@ pub fn dismiss(app:&AppHandle){
  state.panel.refresh();
 }
 #[cfg(test)]
-mod tests{use super::*;#[test]fn safe_cache_projection(){let x=sanitize(json!({"instanceId":"codex","enabled":true,"accessToken":"fixture-secret","usageLimits":{"checkedAt":"2026-12-21T11:00:00Z","windows":[{"kind":"session","usedPercent":27,"secret":"no"}]}}),"codex");assert!(x["accessToken"].is_null());assert!(x["usageLimits"]["windows"][0]["secret"].is_null());assert_eq!(x["usageLimits"]["windows"][0]["usedPercent"],27.0);assert!(!valid_id("../codex"));assert!(!valid_id("a/b"));assert!(valid_id("codex"));}}
+mod tests{use super::*;#[test]fn safe_cache_projection(){let x=sanitize(json!({"instanceId":"codex","enabled":true,"accessToken":"fixture-secret","usageLimits":{"checkedAt":"2026-12-21T11:00:00Z","windows":[{"kind":"session","usedPercent":27,"secret":"no"}]}}),"codex");assert!(x["accessToken"].is_null());assert!(x["usageLimits"]["windows"][0]["secret"].is_null());assert_eq!(x["usageLimits"]["windows"][0]["usedPercent"],27.0);assert!(!valid_id("../codex"));assert!(!valid_id("a/b"));assert!(valid_id("codex"));}
+#[test]fn quota_dimensions_handle_rows_notes_and_clamping(){assert_eq!(quota_dimensions(0,true,1920,1032,1.0),(290.0,82.0));assert_eq!(quota_dimensions(1,false,1920,1032,1.0),(290.0,80.0));assert_eq!(quota_dimensions(1,true,1920,1032,1.0),(290.0,102.0));assert_eq!(quota_dimensions(2,false,1920,1032,1.0),(290.0,126.0));assert_eq!(quota_dimensions(2,true,1920,1032,1.0),(290.0,148.0));assert_eq!(quota_dimensions(2,true,300,150,1.5),(200.0,100.0));}}

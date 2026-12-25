@@ -1,7 +1,7 @@
 use std::{sync::Mutex,path::Path};
 use serde::{Serialize,Deserialize};
 use serde_json::Value;
-use tauri::{Manager,AppHandle,Emitter,WebviewWindow,State,PhysicalPosition,LogicalSize,WebviewUrl,WebviewWindowBuilder};
+use tauri::{Manager,AppHandle,Emitter,WebviewWindow,State,PhysicalPosition,PhysicalSize,WebviewUrl,WebviewWindowBuilder};
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct PanelPrefs{mode:String,pinned:bool,quick_height:f64,full_height:f64,visible:bool,shortcut_ready:bool,near:bool}
@@ -39,8 +39,7 @@ fn place(app:&AppHandle,panel:&WebviewWindow,mode:&str,height:f64,near:bool)->Re
  let work=m.work_area();let scale=m.scale_factor();
  let width=(if mode=="quick"{465_f64}else{680_f64}).min((work.size.width as f64/scale-16.0).max(200.0));
  let height=height.clamp(64.0,(work.size.height as f64/scale-16.0).max(64.0));
- panel.set_size(LogicalSize::new(width,height)).map_err(|e|e.to_string())?;
- let w=(width*scale).round() as i32;let h=(height*scale).round() as i32;let gap=(10.0*scale).round() as i32;
+ let w=(width*scale).round().max(1.0) as i32;let h=(height*scale).round().max(1.0) as i32;let gap=(10.0*scale).round() as i32;
  let max_x=work.position.x+(work.size.width as i32-w).max(0);
  let max_y=work.position.y+(work.size.height as i32-h).max(0);
  let (x,y)=if near {
@@ -48,7 +47,11 @@ fn place(app:&AppHandle,panel:&WebviewWindow,mode:&str,height:f64,near:bool)->Re
   let y=if anchor.y-h-gap>=work.position.y{anchor.y-h-gap}else{anchor.y+ps.height as i32+gap};
   (anchor.x+ps.width as i32/2-w/2,y)
  }else{(work.position.x+(work.size.width as i32-w)/2,work.position.y+(work.size.height as f64*0.18) as i32)};
- panel.set_position(PhysicalPosition::new(x.clamp(work.position.x,max_x),y.clamp(work.position.y,max_y))).map_err(|e|e.to_string())
+ crate::panel::set_physical_bounds(
+  panel,
+  PhysicalPosition::new(x.clamp(work.position.x,max_x),y.clamp(work.position.y,max_y)),
+  PhysicalSize::new(w as u32,h as u32),
+ )
 }
 pub fn show_mode(app:&AppHandle,mode:&str,near:bool)->Result<(),String>{
  if !matches!(mode,"quick"|"full"){return Err("Invalid panel mode".into())}crate::quota::dismiss(app);
