@@ -15,9 +15,9 @@ fn read_bounded(p:&Path,max:usize)->Option<Vec<u8>>{use std::io::Read;let f=std:
 fn load(dir:&Path)->Vec<Entry>{let b=read_bounded(&dir.join("library.json"),128*1024).unwrap_or_default();let mut es:Vec<Entry>=serde_json::from_slice(&b).unwrap_or_default();es.retain(|e|id_ok(&e.id)&&matches!(e.rows,9|11)&&e.label.chars().count()<=55&&dir.join(format!("{}.png",e.id)).is_file());es.truncate(60);es}
 fn write(path:&Path,data:&[u8])->Result<(),String>{use std::io::Write;let dir=path.parent().ok_or("Нет папки")?;std::fs::create_dir_all(dir).map_err(|_|"Нет папки")?;let mut f=tempfile::NamedTempFile::new_in(dir).map_err(|_|"Ошибка сохранения")?;f.write_all(data).map_err(|_|"Ошибка сохранения")?;f.as_file().sync_all().map_err(|_|"Ошибка сохранения")?;f.persist(path).map_err(|_|"Ошибка сохранения")?;Ok(())}
 fn as_data(b:&[u8])->String{format!("data:image/png;base64,{}",STANDARD.encode(b))}
+fn builtin_label(id:&str)->Option<&'static str>{match id{"paperclip"=>Some("Скрепыш"),"skull"=>Some("Черепок"),"corgi"=>Some("Корги"),"owl"=>Some("Совёнок Duo"),"glados"=>Some("GLaDOS"),_=>None}}
 pub fn data(app:&AppHandle,id:&str)->Result<Value,String>{
- let label=match id{"paperclip"=>Some("Скрепыш"),"skull"=>Some("Черепок"),"corgi"=>Some("Корги"),"owl"=>Some("Совёнок Duo"),_=>None};
- if let Some(label)=label{return Ok(json!({"id":id,"label":label,"rows":11}))}
+ if let Some(label)=builtin_label(id){return Ok(json!({"id":id,"label":label,"rows":11}))}
  if !id_ok(id){return Err("Неизвестный аватар".into())}
  let dir=lib(app)?;let e=load(&dir).into_iter().find(|e|e.id==id).ok_or("Неизвестный аватар")?;let b=read_bounded(&dir.join(format!("{id}.png")),MAX).ok_or("Нет PNG")?;if rows(&b)?!=e.rows{return Err("Повреждён PNG".into())}Ok(json!({"id":e.id,"label":e.label,"rows":e.rows,"image":as_data(&b)}))
 }
@@ -40,4 +40,4 @@ pub fn avatar_import(window:WebviewWindow,app:AppHandle,label:String,png:String,
  items.push(Entry{id:id.clone(),label,rows:row});write(&dir.join("library.json"),&serde_json::to_vec(&items).map_err(|_|"Ошибка библиотеки")?)?;Ok(id)
 }
 #[cfg(test)]
-mod tests{use super::*;#[test]fn format_and_path(){let mut b=vec![0;33];b[..16].copy_from_slice(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR");b[16..20].copy_from_slice(&1536u32.to_be_bytes());b[20..24].copy_from_slice(&2288u32.to_be_bytes());assert_eq!(rows(&b).unwrap(),11);assert!(!id_ok("../evil"));assert!(id_ok(&format!("atlas-{}","a".repeat(64))));b[0]=0;assert!(rows(&b).is_err());}}
+mod tests{use super::*;#[test]fn format_and_path(){let mut b=vec![0;33];b[..16].copy_from_slice(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR");b[16..20].copy_from_slice(&1536u32.to_be_bytes());b[20..24].copy_from_slice(&2288u32.to_be_bytes());assert_eq!(rows(&b).unwrap(),11);assert!(!id_ok("../evil"));assert!(id_ok(&format!("atlas-{}","a".repeat(64))));b[0]=0;assert!(rows(&b).is_err());}#[test]fn builtin_labels(){for (id,label) in [("paperclip","Скрепыш"),("skull","Черепок"),("corgi","Корги"),("owl","Совёнок Duo"),("glados","GLaDOS")]{assert_eq!(builtin_label(id),Some(label));}assert_eq!(builtin_label("unknown"),None);}}

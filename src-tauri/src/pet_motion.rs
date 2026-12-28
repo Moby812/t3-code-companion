@@ -105,7 +105,7 @@ pub fn drag(app:&AppHandle,dx:f64){
         if m.restart { state.changed.notify_one(); }
     };
 }
-pub fn avatar(app:&AppHandle,id:&str){change(app,|m|{m.long_jump=matches!(id,"paperclip"|"owl");m.react("hello",620,now());});}
+pub fn avatar(app:&AppHandle,id:&str){change(app,|m|{m.long_jump=matches!(id,"paperclip"|"owl"|"glados");m.react("hello",620,now());});}
 pub fn context(app:&AppHandle,connection:&str,reviewing:bool,reaction:Option<&str>,revision:u64)->Result<(),String>{
     let c=match connection{"offline"=>"offline","auth"=>"auth","connected"=>"connected","working"=>"working","waiting"=>"waiting",_=>return Err("Invalid connection".into())};
     if reaction.is_some_and(|r|!matches!(r,"done"|"error")){return Err("Invalid reaction".into())}
