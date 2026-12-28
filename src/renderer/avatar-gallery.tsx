@@ -13,6 +13,15 @@ function TilePicture({item}:{item:AvatarEntry}){
  return <canvas ref={ref} width={96} height={104} className="h-[86px] w-[79px]" aria-hidden="true"/>;
 }
 const poses:Record<Pose,string>={idle:"Покой",hello:"Приветствие",jump:"Прыжок",working:"Работа",waiting:"Ожидание",review:"Просмотр",error:"Ошибка",left:"Бег влево",right:"Бег вправо"};
+function poseLabel(id:string,p:Pose){
+ if(id==="owl"&&p==="jump")return "Мышцы (победа)";
+ if(id==="glados"){
+  if(p==="jump")return "Торт (победа)";
+  if(p==="error")return "Ошибка (нейротоксин)";
+  if(p==="review")return "Просмотр (Куб)";
+ }
+ return poses[p];
+}
 function AnimationPreview({id}:{id:string}){
  const ref=useRef<HTMLCanvasElement>(null);
  const [pose,setPose]=useState<Pose>("idle"),[direction,setDirection]=useState<number|null>(null);
@@ -38,7 +47,7 @@ function AnimationPreview({id}:{id:string}){
  },[item,pose,direction]);
  return <div className="flex min-w-0 items-center gap-3 rounded-xl border border-zinc-700 p-2 text-xs">
   <canvas ref={ref} width={96} height={104} className="h-[68px] w-[63px] shrink-0" aria-label="Предпросмотр анимации"/>
-  <div className="min-w-0"><p className="mb-1 truncate">{item?.label||"Предпросмотр"}</p>{error?<p>Не удалось загрузить спрайт-лист.</p>:<select className="field max-w-full" aria-label="Анимация аватара" value={direction===null?pose:"look-"+direction} onChange={e=>{const value=e.target.value;if(value.startsWith("look-")){setPose("idle");setDirection(Number(value.slice(5)));}else{setDirection(null);setPose(value as Pose);}}}>{(Object.keys(CLIPS) as Pose[]).map(p=><option key={p} value={p}>{id==="owl"&&p==="jump"?"Мышцы (победа)":poses[p]}</option>)}{item?.rows===11&&Array.from({length:16},(_,i)=><option key={i} value={"look-"+i}>Взгляд {i+1} / 16</option>)}</select>}</div>
+  <div className="min-w-0"><p className="mb-1 truncate">{item?.label||"Предпросмотр"}</p>{error?<p>Не удалось загрузить спрайт-лист.</p>:<select className="field max-w-full" aria-label="Анимация аватара" value={direction===null?pose:"look-"+direction} onChange={e=>{const value=e.target.value;if(value.startsWith("look-")){setPose("idle");setDirection(Number(value.slice(5)));}else{setDirection(null);setPose(value as Pose);}}}>{(Object.keys(CLIPS) as Pose[]).map(p=><option key={p} value={p}>{poseLabel(id,p)}</option>)}{item?.rows===11&&Array.from({length:16},(_,i)=><option key={i} value={"look-"+i}>Взгляд {i+1} / 16</option>)}</select>}</div>
  </div>;
 }
 export function AvatarGallery({close}:{close:()=>void}){

@@ -7,6 +7,7 @@ export const builtins:readonly AvatarEntry[]=[
  {id:"skull",label:"Черепок",rows:11,builtin:true},
  {id:"corgi",label:"Корги",rows:11,builtin:true},
  {id:"owl",label:"Совёнок Duo",rows:11,builtin:true},
+ {id:"glados",label:"GLaDOS",rows:11,builtin:true},
 ];
 export const avatarMaxSize=8*1024*1024;
 export function pngRows(data:Uint8Array):9|11{

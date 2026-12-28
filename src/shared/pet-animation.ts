@@ -16,13 +16,18 @@ export const OWL_CLIPS:Record<Pose,{row:number;count:number;frameMs:number}>={
  hello:{row:3,count:8,frameMs:75},jump:{row:4,count:8,frameMs:105},error:{row:5,count:8,frameMs:145},
  waiting:{row:6,count:8,frameMs:180},working:{row:7,count:8,frameMs:95},review:{row:8,count:8,frameMs:150}
 };
+export const GLADOS_CLIPS:Record<Pose,{row:number;count:number;frameMs:number}>={
+ idle:{row:0,count:8,frameMs:185}, right:{row:1,count:8,frameMs:75},left:{row:2,count:8,frameMs:75},
+ hello:{row:3,count:8,frameMs:80},jump:{row:4,count:8,frameMs:110},error:{row:5,count:8,frameMs:125},
+ waiting:{row:6,count:8,frameMs:170},working:{row:7,count:8,frameMs:100},review:{row:8,count:8,frameMs:150}
+};
 export type PetFrame={pose:Pose;direction:number|null;generation:number};
 export function direction(dx:number,dy:number):number|null{
  if(Math.hypot(dx,dy)<12)return null;
  return (Math.round(Math.atan2(dx,-dy)/(Math.PI/8))+16)%16;
 }
 function clip(pose:Pose,avatarId?:string){
- return (avatarId==="paperclip"?PAPERCLIP_CLIPS:avatarId==="owl"?OWL_CLIPS:CLIPS)[pose];
+ return (avatarId==="paperclip"?PAPERCLIP_CLIPS:avatarId==="owl"?OWL_CLIPS:avatarId==="glados"?GLADOS_CLIPS:CLIPS)[pose];
 }
 
 // Anchor each wake-up to the original clip start so late timers skip missed

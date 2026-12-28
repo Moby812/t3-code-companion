@@ -41,7 +41,7 @@ function fixture(page) {
   }
   script.runInNewContext({
     ...animation, taskElapsed, quotaCountdown, window, document, URLSearchParams, Image,
-    location:{pathname:"/"+page+".html"}, avatarSources:{paperclip:"paperclip"},
+    location:{pathname:"/"+page+".html"}, avatarSources:{paperclip:"paperclip",glados:"glados"},
     matchMedia:()=>reduced,performance:{now:()=>now},Date:class extends Date {static now(){return now;}}
   });
   return {
@@ -77,6 +77,12 @@ test("avatar follows clip boundaries, skips missed frames and stops on gaze or r
   f.events.Frame({generation:3,pose:"hello",direction:null});
   assert.deepEqual(f.draws.at(-1),[0,3]);
   assert.deepEqual(f.delays(),[75]);
+  f.events.Avatar({id:"glados",rows:11});
+  f.events.Frame({generation:4,pose:"jump",direction:null});
+  assert.deepEqual(f.draws.at(-1),[0,4]);
+  assert.deepEqual(f.delays(),[110]);
+  f.advance(110);
+  assert.deepEqual(f.draws.at(-1),[1,4]);
 });
 
 test("task clock pauses behind approvals and while hidden, then catches up to wall time",()=>{
